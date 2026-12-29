@@ -8,6 +8,11 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+if (function_exists('ampelos_should_render_elementor') && ampelos_should_render_elementor()) {
+    ampelos_render_elementor_page();
+    return;
+}
+
 get_header();
 ?>
 
@@ -82,62 +87,8 @@ get_header();
         <!-- SEZIONE PRINCIPALE: FORM CONTATTI + BOX LATERALE -->
         <div class="ampelos-contact-main-grid" style="display: grid; grid-template-columns: 1.35fr 1fr; gap: 40px; align-items: start;">
             
-            <!-- FORM DI CONTATTO EDITORIALE -->
-            <div style="background: #fff; border: 1px solid var(--ampelos-border); border-radius: var(--radius-md); padding: 36px 32px; box-shadow: var(--shadow-sm);">
-                <h2 style="font-size: 26px; margin-bottom: 10px;">Scrivi un messaggio</h2>
-                <p style="font-size: 14px; color: var(--ampelos-text-muted); margin-bottom: 24px;">
-                    Compila i campi sottostanti indicando l'oggetto della tua richiesta. Ti risponderemo direttamente all'indirizzo email fornito.
-                </p>
-
-                <div id="ampelos-contact-feedback" style="display: none; padding: 14px 18px; border-radius: var(--radius-sm); margin-bottom: 20px; font-size: 14px; line-height: 1.5; background: #eaf3ed; color: #174826; border: 1px solid #c2decb;"></div>
-
-                <form id="ampelos-contact-form" onsubmit="ampelosHandleContactSubmit(event)">
-                    <div class="ampelos-contact-form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
-                        <div class="ampelos-form-group">
-                            <label for="contact-name">Nome e Cognome *</label>
-                            <input type="text" id="contact-name" name="name" class="ampelos-form-input" placeholder="Es. Marco Rossi" required>
-                        </div>
-                        <div class="ampelos-form-group">
-                            <label for="contact-email">Indirizzo Email *</label>
-                            <input type="email" id="contact-email" name="email" class="ampelos-form-input" placeholder="latua@email.it" required>
-                        </div>
-                    </div>
-
-                    <div class="ampelos-form-group">
-                        <label for="contact-department">Motivo del contatto *</label>
-                        <select id="contact-department" name="department" class="ampelos-form-select" required>
-                            <option value="" disabled selected>Seleziona un'area di competenza...</option>
-                            <option value="abbonamenti">Abbonamento, Area Personale o Pagamenti</option>
-                            <option value="volume">Informazioni o Spedizione Volume Cartaceo 2027</option>
-                            <option value="saggi">Candidatura Saggio o Proposta Editoriale</option>
-                            <option value="stampa">Ufficio Stampa, Media e Diritti</option>
-                            <option value="altro">Altra Richiesta / Corrispondenza Generale</option>
-                        </select>
-                    </div>
-
-                    <div class="ampelos-form-group">
-                        <label for="contact-subject">Oggetto *</label>
-                        <input type="text" id="contact-subject" name="subject" class="ampelos-form-input" placeholder="Oggetto della tua richiesta..." required>
-                    </div>
-
-                    <div class="ampelos-form-group">
-                        <label for="contact-message">Messaggio *</label>
-                        <textarea id="contact-message" name="message" class="ampelos-form-textarea" placeholder="Scrivi qui il tuo messaggio in dettaglio..." required></textarea>
-                    </div>
-
-                    <div class="ampelos-form-group" style="margin-top: 14px;">
-                        <label style="display: flex; align-items: flex-start; gap: 10px; font-weight: 400; font-size: 13px; color: var(--ampelos-text-muted); cursor: pointer;">
-                            <input type="checkbox" required style="margin-top: 3px; accent-color: var(--ampelos-primary);">
-                            <span>Ho letto e accetto l'<a href="<?php echo esc_url(home_url('/privacy/')); ?>" target="_blank" style="color: var(--ampelos-primary); text-decoration: underline;">Informativa sulla Privacy</a>. I dati comunicati saranno trattati unicamente per rispondere alla richiesta.</span>
-                        </label>
-                    </div>
-
-                    <button type="submit" id="contact-submit-btn" class="ampelos-btn ampelos-btn-primary" style="margin-top: 10px; padding: 13px 28px; width: 100%; justify-content: center;">
-                        <span>Invia Messaggio alla Redazione</span>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
-                    </button>
-                </form>
-            </div>
+            <!-- FORM DI CONTATTO EDITORIALE (invio reale via wp_mail AJAX) -->
+            <?php echo do_shortcode('[ampelos_form_contatti]'); ?>
 
             <!-- BOX INFORMATIVI LATERALI -->
             <div style="display: flex; flex-direction: column; gap: 24px;">
@@ -187,31 +138,6 @@ get_header();
 
     </div>
 </main>
-
-<script>
-function ampelosHandleContactSubmit(e) {
-    e.preventDefault();
-    var form = document.getElementById('ampelos-contact-form');
-    var btn = document.getElementById('contact-submit-btn');
-    var feedback = document.getElementById('ampelos-contact-feedback');
-    var name = document.getElementById('contact-name').value;
-
-    btn.disabled = true;
-    btn.innerHTML = '<span>Invio in corso...</span>';
-
-    setTimeout(function() {
-        form.reset();
-        btn.disabled = false;
-        btn.innerHTML = '<span>Messaggio Inviato con Successo ✓</span>';
-        feedback.style.display = 'block';
-        feedback.innerHTML = '<strong>Grazie ' + name + '!</strong> Abbiamo ricevuto la tua richiesta. Un membro della nostra Redazione ti risponderà all\'indirizzo specificato entro 24-48 ore lavorative.';
-        
-        setTimeout(function() {
-            btn.innerHTML = '<span>Invia un altro messaggio</span>';
-        }, 3500);
-    }, 600);
-}
-</script>
 
 <?php
 get_footer();

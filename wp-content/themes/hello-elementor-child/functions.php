@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly
 }
 
-define('AMPELOS_VERSION', '1.0.0');
+define('AMPELOS_VERSION', '1.2.0');
 define('AMPELOS_THEME_DIR', get_stylesheet_directory());
 define('AMPELOS_THEME_URI', get_stylesheet_directory_uri());
 
@@ -65,7 +65,7 @@ function ampelos_force_white_background_css() {
         .site-main,
         main#primary,
         .site-content,
-        .site-main > section,
+        .site-main:not(.ampelos-elementor-page) > section,
         .ampelos-single-article,
         .ampelos-subscriber-feed,
         .ampelos-landing-page,
@@ -76,6 +76,12 @@ function ampelos_force_white_background_css() {
         .ampelos-article-body {
             background-color: #ffffff !important;
             background: #ffffff !important;
+        }
+        /* Permette alle sezioni e ai container di Elementor di usare sfondi personalizzati (es. Verde Bosco o Pergamena) */
+        .ampelos-elementor-page .elementor-section,
+        .ampelos-elementor-page .e-con,
+        .ampelos-elementor-page .elementor-widget-wrap {
+            background-color: revert;
         }
 
         /* Header e Topbar: Colori Originali Preservati */
@@ -1115,6 +1121,572 @@ function ampelos_shortcode_plans($atts) {
 }
 
 /**
+ * 9.1 SUPPORTO ELEMENTOR FREE (DETECTION, RENDERING & COMPATIBILITÀ)
+ * Se una pagina viene aperta o salvata con Elementor, il tema passa automaticamente
+ * il controllo a the_content() a piena larghezza tra Header e Footer Ampelos.
+ * Se non è costruita con Elementor, resta attivo il fallback PHP originale (zero rotture).
+ */
+function ampelos_should_render_elementor($post_id = null) {
+    if (!$post_id) {
+        $post_id = get_queried_object_id();
+    }
+    if (!$post_id) {
+        $post_id = get_the_ID();
+    }
+
+    // Dentro l'editor o anteprima live di Elementor, attiva sempre the_content()
+    if (isset($_GET['elementor-preview'])) {
+        return true;
+    }
+
+    if (class_exists('\Elementor\Plugin')) {
+        $plugin = \Elementor\Plugin::$instance;
+
+        if (isset($plugin->editor) && method_exists($plugin->editor, 'is_edit_mode') && $plugin->editor->is_edit_mode()) {
+            return true;
+        }
+        if (isset($plugin->preview) && method_exists($plugin->preview, 'is_preview_mode') && $plugin->preview->is_preview_mode()) {
+            return true;
+        }
+
+        if ($post_id && isset($plugin->documents)) {
+            $document = $plugin->documents->get($post_id);
+            if ($document && method_exists($document, 'is_built_with_elementor') && $document->is_built_with_elementor()) {
+                $elements_data = get_post_meta($post_id, '_elementor_data', true);
+                if (!empty($elements_data) && $elements_data !== '[]') {
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+function ampelos_render_elementor_page() {
+    get_header();
+    ?>
+    <main id="primary" class="site-main ampelos-elementor-page" style="background: #ffffff; padding: 0;">
+        <div class="ampelos-elementor-content">
+            <?php
+            if (have_posts()) :
+                while (have_posts()) :
+                    the_post();
+                    the_content();
+                endwhile;
+            endif;
+            ?>
+        </div>
+    </main>
+    <?php
+    get_footer();
+}
+
+function ampelos_get_elementor_page_content($post_id) {
+    if (!$post_id || !class_exists('\Elementor\Plugin')) {
+        return '';
+    }
+    $plugin = \Elementor\Plugin::$instance;
+    if (isset($plugin->frontend) && method_exists($plugin->frontend, 'get_builder_content_for_display')) {
+        return $plugin->frontend->get_builder_content_for_display($post_id, true);
+    }
+    return '';
+}
+
+/**
+ * 9.2 AJAX FORM CONTATTI REALE (wp_mail)
+ */
+add_action('wp_ajax_nopriv_ampelos_ajax_contact', 'ampelos_handle_ajax_contact');
+add_action('wp_ajax_ampelos_ajax_contact', 'ampelos_handle_ajax_contact');
+function ampelos_handle_ajax_contact() {
+    check_ajax_referer('ampelos_security_nonce', 'security');
+
+    // Honeypot anti-spam
+    if (!empty($_POST['website_url'])) {
+        wp_send_json_success(array(
+            'message' => '<strong>Grazie!</strong> Abbiamo ricevuto la tua richiesta.'
+        ));
+    }
+
+    $name       = isset($_POST['name']) ? sanitize_text_field(wp_unslash($_POST['name'])) : '';
+    $email      = isset($_POST['email']) ? sanitize_email(wp_unslash($_POST['email'])) : '';
+    $department = isset($_POST['department']) ? sanitize_text_field(wp_unslash($_POST['department'])) : 'altro';
+    $subject    = isset($_POST['subject']) ? sanitize_text_field(wp_unslash($_POST['subject'])) : '';
+    $message    = isset($_POST['message']) ? sanitize_textarea_field(wp_unslash($_POST['message'])) : '';
+
+    if (empty($name) || !is_email($email) || empty($subject) || empty($message)) {
+        wp_send_json_error(array(
+            'message' => __('Compila correttamente tutti i campi obbligatori e inserisci un indirizzo email valido.', 'hello-elementor-child-ampelos')
+        ));
+    }
+
+    $dept_labels = array(
+        'abbonamenti' => 'Abbonamenti & Area Personale',
+        'volume'      => 'Volume Cartaceo 2027',
+        'saggi'       => 'Proposta Editoriale / Saggio',
+        'stampa'      => 'Ufficio Stampa e Diritti',
+        'altro'       => 'Corrispondenza Generale',
+    );
+    $dept_label = isset($dept_labels[$department]) ? $dept_labels[$department] : 'Corrispondenza Generale';
+
+    $to = apply_filters('ampelos_contact_recipient_email', get_option('admin_email'), $department);
+    $mail_subject = sprintf('[Ampelos • %s] %s', $dept_label, $subject);
+    $mail_body = sprintf(
+        "Nuovo messaggio dal modulo Contatti di Ampelos:\n\nNome: %s\nEmail: %s\nArea: %s\nOggetto: %s\n\nMessaggio:\n%s\n\n---\nInviato da %s",
+        $name,
+        $email,
+        $dept_label,
+        $subject,
+        $message,
+        home_url('/')
+    );
+    $headers = array(
+        'Content-Type: text/plain; charset=UTF-8',
+        'Reply-To: ' . $name . ' <' . $email . '>',
+    );
+
+    wp_mail($to, $mail_subject, $mail_body, $headers);
+
+    wp_send_json_success(array(
+        'message' => sprintf(
+            '<strong>Grazie %s!</strong> Abbiamo ricevuto la tua richiesta (%s). Un membro della nostra Redazione ti risponderà all\'indirizzo <strong>%s</strong> entro 24-48 ore lavorative.',
+            esc_html($name),
+            esc_html($dept_label),
+            esc_html($email)
+        )
+    ));
+}
+
+/**
+ * 9.3 SHORTCODES DINAMICI PER ELEMENTOR FREE
+ * Permettono a qualsiasi collaboratore di inserire blocchi dinamici Ampelos
+ * tramite il widget nativo "Shortcode" di Elementor Free.
+ */
+
+// A) Barra Benvenuto Abbonato: [ampelos_barra_benvenuto]
+add_shortcode('ampelos_barra_benvenuto', 'ampelos_shortcode_welcome_bar');
+function ampelos_shortcode_welcome_bar() {
+    if (!ampelos_is_user_subscribed()) {
+        return '';
+    }
+    $current_user = wp_get_current_user();
+    ob_start();
+    ?>
+    <section class="ampelos-welcome-bar" style="background: #ffffff; border-bottom: 1px solid var(--ampelos-border); padding: 14px 0;">
+        <div class="ampelos-container" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 13.5px;">
+            <div>
+                <strong>Bentornato, <?php echo esc_html($current_user->display_name); ?></strong> •
+                <span style="color: var(--ampelos-primary); font-weight: 600;">Abbonamento Ampelos Attivo</span>
+            </div>
+            <div style="display: flex; gap: 16px;">
+                <a href="<?php echo esc_url(home_url('/area-personale/')); ?>" style="color: var(--ampelos-primary); font-weight: 600;">
+                    I tuoi articoli salvati →
+                </a>
+            </div>
+        </div>
+    </section>
+    <?php
+    return ob_get_clean();
+}
+
+// B) Articolo In Primo Piano (Cover Story): [ampelos_in_primo_piano id="" rubrica=""]
+add_shortcode('ampelos_in_primo_piano', 'ampelos_shortcode_featured_article');
+function ampelos_shortcode_featured_article($atts) {
+    $atts = shortcode_atts(array(
+        'id'      => '',
+        'rubrica' => '',
+    ), $atts, 'ampelos_in_primo_piano');
+
+    $args = array(
+        'post_type'      => 'post',
+        'posts_per_page' => 1,
+        'post_status'    => 'publish',
+    );
+    if (!empty($atts['id'])) {
+        $args['p'] = intval($atts['id']);
+    }
+    if (!empty($atts['rubrica'])) {
+        $args['tax_query'] = array(
+            array(
+                'taxonomy' => 'rubrica',
+                'field'    => 'slug',
+                'terms'    => sanitize_title($atts['rubrica']),
+            ),
+        );
+    }
+
+    $q = new WP_Query($args);
+    ob_start();
+    if ($q->have_posts()) :
+        while ($q->have_posts()) : $q->the_post();
+            $featured_id   = get_the_ID();
+            $r_terms       = get_the_terms($featured_id, 'rubrica');
+            $rubrica_badge = (!empty($r_terms) && !is_wp_error($r_terms)) ? $r_terms[0]->name : 'Luoghi';
+            $read_time     = get_post_meta($featured_id, '_ampelos_read_time', true) ?: '16 Min';
+            $hero_text     = get_post_meta($featured_id, '_ampelos_hero_caption', true) ?: get_the_title();
+            $hero_gradient = get_post_meta($featured_id, '_ampelos_hero_gradient', true) ?: '#253d2f';
+            $f_sample      = ampelos_get_article_sample_image_url($featured_id);
+            ?>
+            <div class="ampelos-hero-featured-grid">
+                <div>
+                    <span class="ampelos-rubrica-badge" style="position: static; margin-bottom: 16px; display: inline-block;">
+                        In Primo Piano • Rubrica <?php echo esc_html($rubrica_badge); ?>
+                    </span>
+                    <h2 style="font-size: clamp(2.1rem, 3.8vw, 3.2rem); line-height: 1.15; margin-bottom: 18px; margin-top: 0;">
+                        <a href="<?php the_permalink(); ?>"><?php the_title(); ?></a>
+                    </h2>
+                    <p style="font-size: 19px; font-family: var(--font-serif); font-style: italic; color: var(--ampelos-text-muted); line-height: 1.5; margin-bottom: 24px;">
+                        <?php echo esc_html(wp_strip_all_tags(get_the_excerpt())); ?>
+                    </p>
+                    <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--ampelos-text-muted);">
+                        <span><strong>Di <?php the_author(); ?></strong></span>
+                        <span>•</span>
+                        <span><?php echo esc_html($read_time); ?> di lettura</span>
+                        <span>•</span>
+                        <span><?php echo esc_html(get_the_date('j F Y')); ?></span>
+                    </div>
+                    <div style="margin-top: 24px; display: flex; gap: 14px; flex-wrap: wrap;">
+                        <a href="<?php the_permalink(); ?>" class="ampelos-btn ampelos-btn-primary">
+                            Leggi il saggio integrale
+                        </a>
+                        <button type="button" class="ampelos-btn ampelos-btn-outline" onclick="AmpelosUI.toggleSaveArticle(<?php echo intval($featured_id); ?>, this)">
+                            <span class="ampelos-save-label">Salva per dopo</span>
+                        </button>
+                    </div>
+                </div>
+                <div>
+                    <?php if (has_post_thumbnail()) : ?>
+                        <div style="border-radius: var(--radius-md); overflow: hidden; box-shadow: var(--shadow-lg); aspect-ratio: 4/3;">
+                            <?php the_post_thumbnail('large', array('style' => 'width:100%;height:100%;object-fit:cover;display:block;')); ?>
+                        </div>
+                    <?php elseif (!empty($f_sample)) : ?>
+                        <div style="border-radius: var(--radius-md); overflow: hidden; box-shadow: var(--shadow-lg); aspect-ratio: 4/3;">
+                            <img src="<?php echo esc_url($f_sample); ?>" alt="<?php the_title_attribute(); ?>" style="width:100%;height:100%;object-fit:cover;display:block;">
+                        </div>
+                    <?php else : ?>
+                        <div style="border-radius: var(--radius-md); overflow: hidden; box-shadow: var(--shadow-lg); aspect-ratio: 4/3; background: <?php echo esc_attr($hero_gradient); ?>; display: flex; align-items: center; justify-content: center; color: #fff; font-family: var(--font-serif); font-size: 30px; font-style: italic; text-align: center; padding: 24px;">
+                            <?php echo esc_html($hero_text); ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <?php
+        endwhile;
+        wp_reset_postdata();
+    endif;
+    return ob_get_clean();
+}
+
+// C) Griglia Ultimi Articoli: [ampelos_ultimi_articoli numero="3" rubrica="" escludi_primo="si" titolo="" mostra_link="si" solo_abbonati_badge="no"]
+add_shortcode('ampelos_ultimi_articoli', 'ampelos_shortcode_recent_articles');
+function ampelos_shortcode_recent_articles($atts) {
+    $atts = shortcode_atts(array(
+        'numero'              => 3,
+        'rubrica'             => '',
+        'escludi_primo'       => 'si',
+        'titolo'              => '',
+        'etichetta'           => 'Archivio Membri',
+        'mostra_link'         => 'si',
+        'solo_abbonati_badge' => 'no',
+    ), $atts, 'ampelos_ultimi_articoli');
+
+    $exclude_ids = array();
+    if ($atts['escludi_primo'] === 'si' && empty($atts['rubrica'])) {
+        $latest = get_posts(array('post_type' => 'post', 'posts_per_page' => 1, 'fields' => 'ids', 'post_status' => 'publish'));
+        if (!empty($latest)) {
+            $exclude_ids = $latest;
+        }
+    }
+
+    $args = array(
+        'post_type'      => 'post',
+        'posts_per_page' => max(1, intval($atts['numero'])),
+        'post_status'    => 'publish',
+    );
+    if (!empty($exclude_ids)) {
+        $args['post__not_in'] = $exclude_ids;
+    }
+    if (!empty($atts['rubrica'])) {
+        $args['tax_query'] = array(
+            array(
+                'taxonomy' => 'rubrica',
+                'field'    => 'slug',
+                'terms'    => sanitize_title($atts['rubrica']),
+            ),
+        );
+    }
+
+    $q = new WP_Query($args);
+    $show_lock = ($atts['solo_abbonati_badge'] === 'si' && !ampelos_is_user_subscribed());
+
+    ob_start();
+    if (!empty($atts['titolo'])) : ?>
+        <div class="ampelos-subscriber-section-header">
+            <div>
+                <span class="ampelos-section-tag"><?php echo esc_html($atts['etichetta']); ?></span>
+                <h2 style="margin: 0; font-size: 28px;"><?php echo esc_html($atts['titolo']); ?></h2>
+            </div>
+            <?php if ($atts['mostra_link'] === 'si') : ?>
+                <div style="display: flex; gap: 12px;">
+                    <a href="<?php echo esc_url(home_url('/tutti-gli-articoli/')); ?>" class="ampelos-btn ampelos-btn-outline ampelos-btn-sm">
+                        Visualizza tutto l'archivio →
+                    </a>
+                </div>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
+    <div class="ampelos-grid-3">
+        <?php
+        if ($q->have_posts()) :
+            while ($q->have_posts()) : $q->the_post();
+                $post_id       = get_the_ID();
+                $r_terms       = get_the_terms($post_id, 'rubrica');
+                $rubrica_badge = (!empty($r_terms) && !is_wp_error($r_terms)) ? $r_terms[0]->name : 'Saggio';
+                $read_time     = get_post_meta($post_id, '_ampelos_read_time', true) ?: '14 Min';
+                $hero_text     = get_post_meta($post_id, '_ampelos_hero_caption', true) ?: get_the_title();
+                $hero_gradient = get_post_meta($post_id, '_ampelos_hero_gradient', true) ?: '#1e3527';
+                $card_sample   = ampelos_get_article_sample_image_url($post_id);
+                ?>
+                <article class="ampelos-article-card" style="background: #ffffff;">
+                    <div class="ampelos-article-thumb">
+                        <div class="ampelos-rubrica-badge"><?php echo esc_html($rubrica_badge); ?></div>
+                        <?php if (has_post_thumbnail()) : ?>
+                            <?php the_post_thumbnail('medium_large'); ?>
+                        <?php elseif (!empty($card_sample)) : ?>
+                            <img src="<?php echo esc_url($card_sample); ?>" alt="<?php the_title_attribute(); ?>" style="width:100%;height:100%;object-fit:cover;display:block;">
+                        <?php else : ?>
+                            <div style="background: <?php echo esc_attr($hero_gradient); ?>; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff; font-family: var(--font-serif); font-size: 22px; text-align: center; padding: 20px;">
+                                <?php echo esc_html($hero_text); ?>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                    <div class="ampelos-article-content">
+                        <div class="ampelos-article-meta">
+                            <span><?php echo esc_html($read_time); ?> lettura</span> • <span><?php echo esc_html($rubrica_badge); ?></span>
+                        </div>
+                        <h3 class="ampelos-article-title">
+                            <a href="<?php the_permalink(); ?>"><?php the_title(); ?></a>
+                        </h3>
+                        <p class="ampelos-article-excerpt">
+                            <?php echo esc_html(wp_strip_all_tags(get_the_excerpt())); ?>
+                        </p>
+                        <div class="ampelos-article-footer">
+                            <span class="ampelos-author-name">Di <?php the_author(); ?></span>
+                            <?php if ($show_lock) : ?>
+                                <span style="color: var(--ampelos-terracotta); font-weight: 600; font-size: 12px; display: flex; align-items: center; gap: 4px;">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                                    Solo abbonati
+                                </span>
+                            <?php else : ?>
+                                <a href="<?php the_permalink(); ?>" style="font-weight: 600;">Leggi →</a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </article>
+                <?php
+            endwhile;
+            wp_reset_postdata();
+        else :
+            echo '<p style="color: var(--ampelos-text-muted);">Nessun articolo pubblicato al momento.</p>';
+        endif;
+        ?>
+    </div>
+    <?php
+    return ob_get_clean();
+}
+
+// D) Modulo di Contatto Editoriale: [ampelos_form_contatti]
+add_shortcode('ampelos_form_contatti', 'ampelos_shortcode_contact_form');
+function ampelos_shortcode_contact_form() {
+    ob_start();
+    ?>
+    <div class="ampelos-contact-form-wrapper" style="background: #fff; border: 1px solid var(--ampelos-border); border-radius: var(--radius-md); padding: 36px 32px; box-shadow: var(--shadow-sm);">
+        <h2 style="font-size: 26px; margin-top: 0; margin-bottom: 10px;">Scrivi un messaggio</h2>
+        <p style="font-size: 14px; color: var(--ampelos-text-muted); margin-bottom: 24px;">
+            Compila i campi sottostanti indicando l'oggetto della tua richiesta. Ti risponderemo direttamente all'indirizzo email fornito.
+        </p>
+
+        <div class="ampelos-contact-feedback" style="display: none; padding: 14px 18px; border-radius: var(--radius-sm); margin-bottom: 20px; font-size: 14px; line-height: 1.5; background: #eaf3ed; color: #174826; border: 1px solid #c2decb;"></div>
+
+        <form class="ampelos-ajax-contact-form" method="post">
+            <input type="text" name="website_url" value="" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;" aria-hidden="true">
+            <div class="ampelos-contact-form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                <div class="ampelos-form-group">
+                    <label>Nome e Cognome *</label>
+                    <input type="text" name="name" class="ampelos-form-input" placeholder="Es. Marco Rossi" required>
+                </div>
+                <div class="ampelos-form-group">
+                    <label>Indirizzo Email *</label>
+                    <input type="email" name="email" class="ampelos-form-input" placeholder="latua@email.it" required>
+                </div>
+            </div>
+
+            <div class="ampelos-form-group">
+                <label>Motivo del contatto *</label>
+                <select name="department" class="ampelos-form-select" required>
+                    <option value="" disabled selected>Seleziona un'area di competenza...</option>
+                    <option value="abbonamenti">Abbonamento, Area Personale o Pagamenti</option>
+                    <option value="volume">Informazioni o Spedizione Volume Cartaceo 2027</option>
+                    <option value="saggi">Candidatura Saggio o Proposta Editoriale</option>
+                    <option value="stampa">Ufficio Stampa, Media e Diritti</option>
+                    <option value="altro">Altra Richiesta / Corrispondenza Generale</option>
+                </select>
+            </div>
+
+            <div class="ampelos-form-group">
+                <label>Oggetto *</label>
+                <input type="text" name="subject" class="ampelos-form-input" placeholder="Oggetto della tua richiesta..." required>
+            </div>
+
+            <div class="ampelos-form-group">
+                <label>Messaggio *</label>
+                <textarea name="message" class="ampelos-form-textarea" placeholder="Scrivi qui il tuo messaggio in dettaglio..." required></textarea>
+            </div>
+
+            <div class="ampelos-form-group" style="margin-top: 14px;">
+                <label style="display: flex; align-items: flex-start; gap: 10px; font-weight: 400; font-size: 13px; color: var(--ampelos-text-muted); cursor: pointer;">
+                    <input type="checkbox" required style="margin-top: 3px; accent-color: var(--ampelos-primary);">
+                    <span>Ho letto e accetto l'<a href="<?php echo esc_url(home_url('/privacy/')); ?>" target="_blank" style="color: var(--ampelos-primary); text-decoration: underline;">Informativa sulla Privacy</a>. I dati comunicati saranno trattati unicamente per rispondere alla richiesta.</span>
+                </label>
+            </div>
+
+            <button type="submit" class="ampelos-btn ampelos-btn-primary" style="margin-top: 10px; padding: 13px 28px; width: 100%; justify-content: center;">
+                <span>Invia Messaggio alla Redazione</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+            </button>
+        </form>
+    </div>
+    <?php
+    return ob_get_clean();
+}
+
+// E) Griglia Autori Dinamica: [ampelos_autori]
+add_shortcode('ampelos_autori', 'ampelos_shortcode_authors');
+function ampelos_shortcode_authors() {
+    $authors = array(
+        array(
+            'initials' => 'AF',
+            'bg'       => '#243e30',
+            'name'     => 'Andrea Fattizzo',
+            'role'     => 'Direttore • Viticoltura Alpina',
+            'bio'      => 'Docente e ricercatore agrario. Indaga le risposte delle vigne d\'alta quota all\'instabilità climatica.',
+            'count'    => '14 Saggi pubblicati',
+        ),
+        array(
+            'initials' => 'EM',
+            'bg'       => '#3b2a22',
+            'name'     => 'Elena Moretti',
+            'role'     => 'Geografia dei Suoli & Atlante',
+            'bio'      => 'Geografa e cartografa. Ha svolto ampi rilievi sui terreni vulcanici etnei e sui basalti europei.',
+            'count'    => '11 Saggi pubblicati',
+        ),
+        array(
+            'initials' => 'CF',
+            'bg'       => '#1c2b38',
+            'name'     => 'Carlo Ferrini',
+            'role'     => 'Filosofia dell\'Assaggio & Idee',
+            'bio'      => 'Filosofo e saggista. Esplora l\'etica del gusto, il tempo lento e l\'antropologia del vino.',
+            'count'    => '9 Saggi pubblicati',
+        ),
+    );
+    ob_start();
+    ?>
+    <div class="ampelos-grid-3">
+        <?php foreach ($authors as $a) : ?>
+            <div style="background: #fff; border: 1px solid var(--ampelos-border); border-radius: var(--radius-md); padding: 32px; text-align: center; box-shadow: var(--shadow-sm); transition: var(--transition);">
+                <div style="width: 80px; height: 80px; border-radius: 50%; background: <?php echo esc_attr($a['bg']); ?>; color: #fff; font-family: var(--font-serif); font-size: 30px; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">
+                    <?php echo esc_html($a['initials']); ?>
+                </div>
+                <h3 style="font-size: 21px; margin-bottom: 4px;"><?php echo esc_html($a['name']); ?></h3>
+                <div style="font-size: 12.5px; font-weight: 700; color: var(--ampelos-terracotta); text-transform: uppercase; margin-bottom: 12px; letter-spacing: 0.05em;">
+                    <?php echo esc_html($a['role']); ?>
+                </div>
+                <p style="font-size: 14px; color: var(--ampelos-text-muted); line-height: 1.6; margin-bottom: 18px;">
+                    <?php echo esc_html($a['bio']); ?>
+                </p>
+                <a href="<?php echo esc_url(home_url('/tutti-gli-articoli/')); ?>" class="ampelos-btn ampelos-btn-outline ampelos-btn-sm">
+                    <?php echo esc_html($a['count']); ?> →
+                </a>
+            </div>
+        <?php endforeach; ?>
+    </div>
+    <?php
+    return ob_get_clean();
+}
+
+// F) Pulsante Modale Accedi / Registrati per Elementor Free: [ampelos_pulsante_accedi testo="Sei già abbonato? Accedi" stile="outline"]
+add_shortcode('ampelos_pulsante_accedi', 'ampelos_shortcode_login_button');
+function ampelos_shortcode_login_button($atts) {
+    $atts = shortcode_atts(array(
+        'testo'  => 'Sei già abbonato? Accedi',
+        'stile'  => 'outline', // outline | primary | terracotta
+        'azione' => 'login',   // login | register | search
+    ), $atts, 'ampelos_pulsante_accedi');
+
+    $btn_class = 'ampelos-btn ampelos-btn-lg ';
+    if ($atts['stile'] === 'primary') {
+        $btn_class .= 'ampelos-btn-primary';
+    } elseif ($atts['stile'] === 'terracotta') {
+        $btn_class .= 'ampelos-btn-terracotta';
+    } else {
+        $btn_class .= 'ampelos-btn-outline';
+    }
+
+    $modal_id = 'modal-login';
+    if ($atts['azione'] === 'register') {
+        $modal_id = 'modal-register';
+    } elseif ($atts['azione'] === 'search') {
+        $modal_id = 'modal-search';
+    }
+
+    return sprintf(
+        '<button type="button" class="%s" onclick="AmpelosUI.openModal(\'%s\')">%s</button>',
+        esc_attr($btn_class),
+        esc_attr($modal_id),
+        esc_html($atts['testo'])
+    );
+}
+
+// Creazione non-distruttiva delle nuove pagine Contatti e Landing Pubblica se non presenti
+add_action('admin_init', 'ampelos_ensure_elementor_ready_pages');
+function ampelos_ensure_elementor_ready_pages() {
+    if (!current_user_can('manage_options') || get_option('ampelos_elementor_pages_v120')) {
+        return;
+    }
+
+    $new_pages = array(
+        'contatti' => array(
+            'title'    => 'Contatti',
+            'template' => 'page-contatti.php',
+        ),
+        'landing-pubblica' => array(
+            'title'    => 'Landing Pubblica (Non Abbonati)',
+            'template' => 'templates/landing-page.php',
+        ),
+    );
+
+    foreach ($new_pages as $slug => $info) {
+        $existing = get_page_by_path($slug);
+        if (!$existing) {
+            $page_id = wp_insert_post(array(
+                'post_title'     => $info['title'],
+                'post_name'      => $slug,
+                'post_content'   => '',
+                'post_status'    => 'publish',
+                'post_type'      => 'page',
+                'comment_status' => 'closed',
+            ));
+            if ($page_id && !is_wp_error($page_id)) {
+                update_post_meta($page_id, '_wp_page_template', $info['template']);
+            }
+        }
+    }
+
+    update_option('ampelos_elementor_pages_v120', 1);
+}
+
+/**
  * 10. SETUP AUTOMATICO E POPOLAMENTO CONTENUTI DEMO (INTEGRALE)
  * Popola tassonomie, articoli demo, profili autori e pagine di servizio
  */
@@ -1605,6 +2177,37 @@ function ampelos_render_coming_soon_admin_page() {
                     </a>
                 </div>
             </div>
+        </div>
+
+        <!-- SEZIONE GUIDA ELEMENTOR FREE & SHORTCODE -->
+        <div style="margin-top: 28px; background: #ffffff; padding: 28px 32px; border-radius: 8px; border: 1px solid #c3c4c7; box-shadow: 0 2px 6px rgba(0,0,0,0.04);">
+            <h2 style="font-size: 19px; color: #1a3325; margin-top: 0; margin-bottom: 8px;">
+                🧩 Gestione con Elementor Free • Shortcode &amp; Link Rapidi
+            </h2>
+            <p style="color: #646970; font-size: 13.5px; line-height: 1.6; margin-bottom: 16px;">
+                Tutte le pagine del tema supportano <strong>Elementor Free</strong> con passaggio automatico: finché una pagina non viene salvata con Elementor, resta visibile il design originale del tema. Usa questi shortcode nel widget <em>Shortcode</em> di Elementor per inserire i blocchi dinamici:
+            </p>
+            <table class="widefat striped" style="font-size: 13px; margin-bottom: 16px;">
+                <thead>
+                    <tr>
+                        <th style="width: 38%;">Shortcode / Link URL</th>
+                        <th>Funzione</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>[ampelos_piani]</code></td><td>Tabella dei 3 piani di abbonamento con pulsanti di registrazione.</td></tr>
+                    <tr><td><code>[ampelos_in_primo_piano]</code></td><td>Articolo Cover Story più recente (opzionale: <code>rubrica="luoghi"</code> o <code>id="123"</code>).</td></tr>
+                    <tr><td><code>[ampelos_ultimi_articoli numero="3" titolo="Ultimi Saggi"]</code></td><td>Griglia dinamica articoli (opzionali: <code>rubrica="idee"</code>, <code>escludi_primo="no"</code>, <code>solo_abbonati_badge="si"</code>).</td></tr>
+                    <tr><td><code>[ampelos_barra_benvenuto]</code></td><td>Barra di benvenuto in alto visibile solo agli abbonati loggati.</td></tr>
+                    <tr><td><code>[ampelos_form_contatti]</code></td><td>Modulo contatti completo con invio email reale via WordPress.</td></tr>
+                    <tr><td><code>[ampelos_autori]</code></td><td>Griglia dei profili autori della rivista.</td></tr>
+                    <tr><td><code>#ampelos-login</code> / <code>#ampelos-register</code> / <code>#ampelos-search</code></td><td>Inserisci questi link nell'URL di qualsiasi <strong>Pulsante Elementor</strong> per aprire le finestre Accedi, Registrati o Cerca.</td></tr>
+                    <tr><td><code>#ampelos-plan-mensile</code> / <code>#ampelos-plan-annuale</code> / <code>#ampelos-plan-sostenitore</code></td><td>Apre direttamente la finestra di registrazione con il piano già selezionato.</td></tr>
+                </tbody>
+            </table>
+            <p style="color: #646970; font-size: 12.5px; margin: 0;">
+                💡 <strong>Suggerimento:</strong> Per modificare visivamente la Landing Pubblica (mostrata ai visitatori non abbonati), apri con Elementor la pagina <strong>Landing Pubblica (Non Abbonati)</strong> (slug: <code>landing-pubblica</code>).
+            </p>
         </div>
     </div>
     <?php

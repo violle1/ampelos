@@ -1,0 +1,693 @@
+{
+  "content": [
+    {
+      "id": "287d392",
+      "elType": "section",
+      "settings": {
+        "layout": "boxed",
+        "content_width": {
+          "unit": "px",
+          "size": 760,
+          "sizes": []
+        },
+        "padding": {
+          "unit": "px",
+          "top": "56",
+          "right": "20",
+          "bottom": "20",
+          "left": "20",
+          "isLinked": false
+        },
+        "padding_mobile": {
+          "unit": "px",
+          "top": "32",
+          "right": "16",
+          "bottom": "32",
+          "left": "16",
+          "isLinked": false
+        }
+      },
+      "elements": [
+        {
+          "id": "c2bf03c",
+          "elType": "column",
+          "settings": {
+            "_column_size": 100,
+            "_inline_size": null
+          },
+          "elements": [
+            {
+              "id": "d96f2fd",
+              "elType": "widget",
+              "widgetType": "heading",
+              "settings": {
+                "title": "Dialogo & Corrispondenza",
+                "header_size": "span",
+                "align": "center",
+                "title_color": "#c46247",
+                "typography_typography": "custom",
+                "typography_font_family": "Plus Jakarta Sans",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 12,
+                  "sizes": []
+                },
+                "typography_font_weight": "700",
+                "typography_text_transform": "uppercase",
+                "typography_letter_spacing": {
+                  "unit": "px",
+                  "size": 1.6,
+                  "sizes": []
+                },
+                "_margin": {
+                  "unit": "px",
+                  "top": "0",
+                  "right": "0",
+                  "bottom": "10",
+                  "left": "0",
+                  "isLinked": false
+                }
+              },
+              "elements": [],
+              "isInner": false
+            },
+            {
+              "id": "f1fe5ae",
+              "elType": "widget",
+              "widgetType": "heading",
+              "settings": {
+                "title": "Contatta la Redazione",
+                "header_size": "h1",
+                "align": "center",
+                "title_color": "#1a3325",
+                "typography_typography": "custom",
+                "typography_font_family": "Cormorant Garamond",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 54,
+                  "sizes": []
+                },
+                "typography_font_size_mobile": {
+                  "unit": "px",
+                  "size": 32,
+                  "sizes": []
+                },
+                "typography_font_weight": "700",
+                "typography_line_height": {
+                  "unit": "em",
+                  "size": 1.15,
+                  "sizes": []
+                },
+                "_margin": {
+                  "unit": "px",
+                  "top": "0",
+                  "right": "0",
+                  "bottom": "16",
+                  "left": "0",
+                  "isLinked": false
+                }
+              },
+              "elements": [],
+              "isInner": false
+            },
+            {
+              "id": "05b3f18",
+              "elType": "widget",
+              "widgetType": "text-editor",
+              "settings": {
+                "editor": "<p>\"Ampelos coltiva un dialogo diretto e accurato con i propri abbonati, studiosi, vignaioli e lettori. Ogni messaggio viene letto e preso in carico con il tempo e la cura che merita.\"</p>",
+                "align": "center",
+                "text_color": "#5f6b64",
+                "typography_typography": "custom",
+                "typography_font_family": "Cormorant Garamond",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 20,
+                  "sizes": []
+                },
+                "typography_font_size_mobile": {
+                  "unit": "px",
+                  "size": 17,
+                  "sizes": []
+                },
+                "typography_font_style": "italic",
+                "typography_line_height": {
+                  "unit": "em",
+                  "size": 1.55,
+                  "sizes": []
+                }
+              },
+              "elements": [],
+              "isInner": false
+            }
+          ],
+          "isInner": false
+        }
+      ],
+      "isInner": false
+    },
+    {
+      "id": "1eb7046",
+      "elType": "section",
+      "settings": {
+        "layout": "boxed",
+        "content_width": {
+          "unit": "px",
+          "size": 1200,
+          "sizes": []
+        },
+        "padding": {
+          "unit": "px",
+          "top": "12",
+          "right": "20",
+          "bottom": "36",
+          "left": "20",
+          "isLinked": false
+        },
+        "padding_mobile": {
+          "unit": "px",
+          "top": "32",
+          "right": "16",
+          "bottom": "32",
+          "left": "16",
+          "isLinked": false
+        },
+        "structure": "30"
+      },
+      "elements": [
+        {
+          "id": "ef9e96d",
+          "elType": "column",
+          "settings": {
+            "_column_size": 33,
+            "_inline_size": null,
+            "background_background": "classic",
+            "background_color": "#ffffff",
+            "border_border": "solid",
+            "border_width": {
+              "unit": "px",
+              "top": "1",
+              "right": "1",
+              "bottom": "1",
+              "left": "1",
+              "isLinked": true
+            },
+            "border_color": "rgba(26, 51, 37, 0.12)",
+            "border_radius": {
+              "unit": "px",
+              "top": "8",
+              "right": "8",
+              "bottom": "8",
+              "left": "8",
+              "isLinked": true
+            },
+            "padding": {
+              "unit": "px",
+              "top": "32",
+              "right": "28",
+              "bottom": "32",
+              "left": "28",
+              "isLinked": false
+            },
+            "padding_mobile": {
+              "unit": "px",
+              "top": "22",
+              "right": "18",
+              "bottom": "22",
+              "left": "18",
+              "isLinked": false
+            },
+            "margin": {
+              "unit": "px",
+              "top": "8",
+              "right": "8",
+              "bottom": "8",
+              "left": "8",
+              "isLinked": true
+            }
+          },
+          "elements": [
+            {
+              "id": "af5084f",
+              "elType": "widget",
+              "widgetType": "heading",
+              "settings": {
+                "title": "Abbonamenti & Assistenza",
+                "header_size": "h3",
+                "align": "left",
+                "title_color": "#1a3325",
+                "typography_typography": "custom",
+                "typography_font_family": "Cormorant Garamond",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 20,
+                  "sizes": []
+                },
+                "typography_font_weight": "700",
+                "typography_line_height": {
+                  "unit": "em",
+                  "size": 1.28,
+                  "sizes": []
+                },
+                "_margin": {
+                  "unit": "px",
+                  "top": "0",
+                  "right": "0",
+                  "bottom": "10",
+                  "left": "0",
+                  "isLinked": false
+                }
+              },
+              "elements": [],
+              "isInner": false
+            },
+            {
+              "id": "9b829d5",
+              "elType": "widget",
+              "widgetType": "text-editor",
+              "settings": {
+                "editor": "<p>Per supporto sulle formule di iscrizione, rinnovo o fatturazione, accesso all'Area Personale e spedizione del Volume 2027.</p><p><strong><a href=\"mailto:abbonamenti@ampelos.it\">abbonamenti@ampelos.it →</a></strong></p>",
+                "align": "left",
+                "text_color": "#5f6b64",
+                "typography_typography": "custom",
+                "typography_font_family": "Plus Jakarta Sans",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 14,
+                  "sizes": []
+                },
+                "typography_line_height": {
+                  "unit": "em",
+                  "size": 1.7,
+                  "sizes": []
+                }
+              },
+              "elements": [],
+              "isInner": false
+            }
+          ],
+          "isInner": false
+        },
+        {
+          "id": "0c9110b",
+          "elType": "column",
+          "settings": {
+            "_column_size": 33,
+            "_inline_size": null,
+            "background_background": "classic",
+            "background_color": "#ffffff",
+            "border_border": "solid",
+            "border_width": {
+              "unit": "px",
+              "top": "1",
+              "right": "1",
+              "bottom": "1",
+              "left": "1",
+              "isLinked": true
+            },
+            "border_color": "rgba(26, 51, 37, 0.12)",
+            "border_radius": {
+              "unit": "px",
+              "top": "8",
+              "right": "8",
+              "bottom": "8",
+              "left": "8",
+              "isLinked": true
+            },
+            "padding": {
+              "unit": "px",
+              "top": "32",
+              "right": "28",
+              "bottom": "32",
+              "left": "28",
+              "isLinked": false
+            },
+            "padding_mobile": {
+              "unit": "px",
+              "top": "22",
+              "right": "18",
+              "bottom": "22",
+              "left": "18",
+              "isLinked": false
+            },
+            "margin": {
+              "unit": "px",
+              "top": "8",
+              "right": "8",
+              "bottom": "8",
+              "left": "8",
+              "isLinked": true
+            }
+          },
+          "elements": [
+            {
+              "id": "0e942a8",
+              "elType": "widget",
+              "widgetType": "heading",
+              "settings": {
+                "title": "Redazione & Proposte Saggi",
+                "header_size": "h3",
+                "align": "left",
+                "title_color": "#1a3325",
+                "typography_typography": "custom",
+                "typography_font_family": "Cormorant Garamond",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 20,
+                  "sizes": []
+                },
+                "typography_font_weight": "700",
+                "typography_line_height": {
+                  "unit": "em",
+                  "size": 1.28,
+                  "sizes": []
+                },
+                "_margin": {
+                  "unit": "px",
+                  "top": "0",
+                  "right": "0",
+                  "bottom": "10",
+                  "left": "0",
+                  "isLinked": false
+                }
+              },
+              "elements": [],
+              "isInner": false
+            },
+            {
+              "id": "6792d3b",
+              "elType": "widget",
+              "widgetType": "text-editor",
+              "settings": {
+                "editor": "<p>Per presentare abstract di ricerca (max 400 parole), reportage territoriali, dialoghi critici o segnalazioni di testi storici.</p><p><strong><a href=\"mailto:proposte@ampelos.it\" style=\"color:#c46247;\">proposte@ampelos.it →</a></strong></p>",
+                "align": "left",
+                "text_color": "#5f6b64",
+                "typography_typography": "custom",
+                "typography_font_family": "Plus Jakarta Sans",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 14,
+                  "sizes": []
+                },
+                "typography_line_height": {
+                  "unit": "em",
+                  "size": 1.7,
+                  "sizes": []
+                }
+              },
+              "elements": [],
+              "isInner": false
+            }
+          ],
+          "isInner": false
+        },
+        {
+          "id": "311620c",
+          "elType": "column",
+          "settings": {
+            "_column_size": 33,
+            "_inline_size": null,
+            "background_background": "classic",
+            "background_color": "#ffffff",
+            "border_border": "solid",
+            "border_width": {
+              "unit": "px",
+              "top": "1",
+              "right": "1",
+              "bottom": "1",
+              "left": "1",
+              "isLinked": true
+            },
+            "border_color": "rgba(26, 51, 37, 0.12)",
+            "border_radius": {
+              "unit": "px",
+              "top": "8",
+              "right": "8",
+              "bottom": "8",
+              "left": "8",
+              "isLinked": true
+            },
+            "padding": {
+              "unit": "px",
+              "top": "32",
+              "right": "28",
+              "bottom": "32",
+              "left": "28",
+              "isLinked": false
+            },
+            "padding_mobile": {
+              "unit": "px",
+              "top": "22",
+              "right": "18",
+              "bottom": "22",
+              "left": "18",
+              "isLinked": false
+            },
+            "margin": {
+              "unit": "px",
+              "top": "8",
+              "right": "8",
+              "bottom": "8",
+              "left": "8",
+              "isLinked": true
+            }
+          },
+          "elements": [
+            {
+              "id": "517ffb4",
+              "elType": "widget",
+              "widgetType": "heading",
+              "settings": {
+                "title": "Sede Editoriale & Stampa",
+                "header_size": "h3",
+                "align": "left",
+                "title_color": "#1a3325",
+                "typography_typography": "custom",
+                "typography_font_family": "Cormorant Garamond",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 20,
+                  "sizes": []
+                },
+                "typography_font_weight": "700",
+                "typography_line_height": {
+                  "unit": "em",
+                  "size": 1.28,
+                  "sizes": []
+                },
+                "_margin": {
+                  "unit": "px",
+                  "top": "0",
+                  "right": "0",
+                  "bottom": "10",
+                  "left": "0",
+                  "isLinked": false
+                }
+              },
+              "elements": [],
+              "isInner": false
+            },
+            {
+              "id": "2747411",
+              "elType": "widget",
+              "widgetType": "text-editor",
+              "settings": {
+                "editor": "<p><strong>Ampelos Edizioni S.r.l.</strong><br>Via della Vigna Antica, 14 – 00186 Roma<br>Ufficio Stampa e Relazioni Culturali.</p><p><strong><a href=\"mailto:redazione@ampelos.it\">redazione@ampelos.it →</a></strong></p>",
+                "align": "left",
+                "text_color": "#5f6b64",
+                "typography_typography": "custom",
+                "typography_font_family": "Plus Jakarta Sans",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 14,
+                  "sizes": []
+                },
+                "typography_line_height": {
+                  "unit": "em",
+                  "size": 1.7,
+                  "sizes": []
+                }
+              },
+              "elements": [],
+              "isInner": false
+            }
+          ],
+          "isInner": false
+        }
+      ],
+      "isInner": false
+    },
+    {
+      "id": "4de9bc5",
+      "elType": "section",
+      "settings": {
+        "layout": "boxed",
+        "content_width": {
+          "unit": "px",
+          "size": 1200,
+          "sizes": []
+        },
+        "padding": {
+          "unit": "px",
+          "top": "12",
+          "right": "20",
+          "bottom": "72",
+          "left": "20",
+          "isLinked": false
+        },
+        "padding_mobile": {
+          "unit": "px",
+          "top": "32",
+          "right": "16",
+          "bottom": "32",
+          "left": "16",
+          "isLinked": false
+        },
+        "structure": "20"
+      },
+      "elements": [
+        {
+          "id": "7a7433b",
+          "elType": "column",
+          "settings": {
+            "_column_size": 50,
+            "_inline_size": 58,
+            "padding": {
+              "unit": "px",
+              "top": "0",
+              "right": "16",
+              "bottom": "0",
+              "left": "0",
+              "isLinked": false
+            },
+            "padding_mobile": {
+              "unit": "px",
+              "top": "0",
+              "right": "0",
+              "bottom": "20",
+              "left": "0",
+              "isLinked": false
+            }
+          },
+          "elements": [
+            {
+              "id": "35b0959",
+              "elType": "widget",
+              "widgetType": "shortcode",
+              "settings": {
+                "shortcode": "[ampelos_form_contatti]"
+              },
+              "elements": [],
+              "isInner": false
+            }
+          ],
+          "isInner": false
+        },
+        {
+          "id": "d02fad7",
+          "elType": "column",
+          "settings": {
+            "_column_size": 50,
+            "_inline_size": 42,
+            "padding": {
+              "unit": "px",
+              "top": "0",
+              "right": "0",
+              "bottom": "0",
+              "left": "16",
+              "isLinked": false
+            },
+            "padding_mobile": {
+              "unit": "px",
+              "top": "0",
+              "right": "0",
+              "bottom": "0",
+              "left": "0",
+              "isLinked": false
+            }
+          },
+          "elements": [
+            {
+              "id": "f73271d",
+              "elType": "widget",
+              "widgetType": "text-editor",
+              "settings": {
+                "editor": "<div style=\"background:#faf7f2;border:1px solid rgba(26,51,37,0.12);border-radius:8px;padding:24px;margin-bottom:20px;\"><h4 style=\"margin:0 0 8px;\">⏱ Tempi di Risposta Diretti</h4><p style=\"margin:0;color:#5f6b64;font-size:13.5px;\">Ogni richiesta viene letta direttamente da una persona della redazione e riceve riscontro entro <strong>24-48 ore lavorative</strong>.</p></div>",
+                "align": "left",
+                "text_color": "#29302c",
+                "typography_typography": "custom",
+                "typography_font_family": "Plus Jakarta Sans",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 14,
+                  "sizes": []
+                },
+                "typography_line_height": {
+                  "unit": "em",
+                  "size": 1.7,
+                  "sizes": []
+                }
+              },
+              "elements": [],
+              "isInner": false
+            },
+            {
+              "id": "3792a8f",
+              "elType": "widget",
+              "widgetType": "text-editor",
+              "settings": {
+                "editor": "<div style=\"background:#ffffff;border:1px solid rgba(26,51,37,0.12);border-radius:8px;padding:24px;margin-bottom:20px;\"><h4 style=\"margin:0 0 8px;\">✍️ Proposte di Collaborazione</h4><p style=\"margin:0 0 12px;color:#5f6b64;font-size:13.5px;\">Prima di inviare un saggio consulta il nostro metodo editoriale e le quattro rubriche.</p><a href=\"/chi-siamo/\" class=\"ampelos-btn ampelos-btn-outline ampelos-btn-sm\">Leggi il Manifesto Editoriale →</a></div>",
+                "align": "left",
+                "text_color": "#29302c",
+                "typography_typography": "custom",
+                "typography_font_family": "Plus Jakarta Sans",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 14,
+                  "sizes": []
+                },
+                "typography_line_height": {
+                  "unit": "em",
+                  "size": 1.7,
+                  "sizes": []
+                }
+              },
+              "elements": [],
+              "isInner": false
+            },
+            {
+              "id": "9dc3017",
+              "elType": "widget",
+              "widgetType": "text-editor",
+              "settings": {
+                "editor": "<div style=\"background:#ffffff;border:1px solid rgba(26,51,37,0.12);border-radius:8px;padding:24px;\"><h4 style=\"margin:0 0 8px;\">❓ Dubbi sull'Abbonamento</h4><p style=\"margin:0 0 12px;color:#5f6b64;font-size:13.5px;\">Vuoi sapere cosa include l'abbonamento annuale o quando viene spedito il Volume 2027?</p><a href=\"/abbonati/\" class=\"ampelos-btn ampelos-btn-outline ampelos-btn-sm\">Consulta le FAQ →</a></div>",
+                "align": "left",
+                "text_color": "#29302c",
+                "typography_typography": "custom",
+                "typography_font_family": "Plus Jakarta Sans",
+                "typography_font_size": {
+                  "unit": "px",
+                  "size": 14,
+                  "sizes": []
+                },
+                "typography_line_height": {
+                  "unit": "em",
+                  "size": 1.7,
+                  "sizes": []
+                }
+              },
+              "elements": [],
+              "isInner": false
+            }
+          ],
+          "isInner": false
+        }
+      ],
+      "isInner": false
+    }
+  ],
+  "page_settings": [],
+  "version": "0.4",
+  "title": "Ampelos – Contatti",
+  "type": "page"
+}

@@ -11,9 +11,26 @@ if (!defined('ABSPATH')) {
 }
 
 if (!ampelos_is_user_subscribed()) {
-    // Carica la landing page pubblica per non abbonati
+    // Se l'amministratore ha costruito la pagina "landing-pubblica" con Elementor Free, usala!
+    $public_landing = get_page_by_path('landing-pubblica');
+    if ($public_landing && function_exists('ampelos_should_render_elementor') && ampelos_should_render_elementor($public_landing->ID)) {
+        $elementor_html = ampelos_get_elementor_page_content($public_landing->ID);
+        if (!empty($elementor_html)) {
+            get_header();
+            echo '<main id="primary" class="site-main ampelos-elementor-page" style="background: #ffffff; padding: 0;"><div class="ampelos-elementor-content">' . $elementor_html . '</div></main>';
+            get_footer();
+            exit;
+        }
+    }
+    // Altrimenti carica la landing page PHP predefinita
     get_template_part('templates/landing-page');
     exit;
+}
+
+// Se la Home Abbonati è modificata con Elementor Free, rendila automaticamente
+if (function_exists('ampelos_should_render_elementor') && ampelos_should_render_elementor()) {
+    ampelos_render_elementor_page();
+    return;
 }
 
 // Utente abbonato: mostra il portale riservato ai membri
@@ -315,9 +332,6 @@ $current_user = wp_get_current_user();
                     </div>
                 </article>
             <?php endif; ?>
-            </div>
-        </div>
-    </section>
             </div>
         </div>
     </section>

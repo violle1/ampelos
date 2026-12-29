@@ -5,7 +5,7 @@ Description: Tema child per Hello Elementor sviluppato per la rivista Ampelos - 
 Author: Redazione Ampelos
 Author URI: https://ampelos.it
 Template: hello-elementor
-Version: 1.1.9
+Version: 1.2.0
 Text Domain: hello-elementor-child-ampelos
 */
 
@@ -1676,6 +1676,40 @@ dialog.ampelos-modal::backdrop {
   .ampelos-form-newsletter button {
     width: 100% !important;
     justify-content: center !important;
+  }
+}
+
+/* ==========================================================================
+   ELEMENTOR FREE COMPATIBILITY & HARMONIZATION (v1.2.0)
+   ========================================================================== */
+.ampelos-elementor-page {
+  padding: 0 !important;
+  background: #ffffff !important;
+}
+.ampelos-elementor-content {
+  width: 100%;
+  min-height: 55vh;
+}
+.ampelos-elementor-page .elementor-heading-title {
+  font-family: var(--font-serif);
+}
+.ampelos-elementor-page .elementor-widget-text-editor {
+  font-family: var(--font-sans);
+}
+.ampelos-elementor-page .elementor-button {
+  font-family: var(--font-sans);
+  transition: var(--transition);
+}
+.ampelos-elementor-page .ampelos-plans-section {
+  padding: 10px 0 !important;
+}
+.ampelos-elementor-page .ampelos-plans-section .ampelos-container {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+@media (max-width: 768px) {
+  .ampelos-elementor-page {
+    padding: 0 !important;
   }
 }
 

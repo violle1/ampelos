@@ -9,6 +9,11 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+if (function_exists('ampelos_should_render_elementor') && ampelos_should_render_elementor()) {
+    ampelos_render_elementor_page();
+    return;
+}
+
 get_header();
 
 $current_user = wp_get_current_user();

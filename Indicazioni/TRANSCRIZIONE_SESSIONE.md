@@ -1967,3 +1967,60 @@ Nello screenshot fornito dall'utente, il contenitore globale `.ampelos-container
 * **Bump Versione:** Versione del tema elevata a **1.1.9** in [style.css](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/style.css).
 * **Nuovo Archivio:** Rigenerato `hello-elementor-child.zip` (3.5MB) sulla Scrivania (`/Users/mainstudio/Desktop/hello-elementor-child.zip`).
 * **Git:** Eseguito commit e push su GitHub (`origin/main`).
+
+
+## Interazione #49 — [2026-12-29 09:35:00]
+
+### 👤 Richieste Utente:
+```text
+<USER_REQUEST>
+Dimmi adesso come posso fare in modo che il sito venga gestito da altri utenti utilizzando elementor. Adesso le pagine generate sono codice oppure blocchi elementor?
+</USER_REQUEST>
+<USER_REQUEST>
+Vorrei usare Elementor Free cosa succederebbe in questo caso?
+</USER_REQUEST>
+<USER_REQUEST>
+si procedi
+</USER_REQUEST>
+```
+
+### 🤖 Risposta Assistente & Interventi Eseguiti (v1.2.0 — Elementor Free Ready):
+
+#### 1. Supporto Elementor Free con Fallback Automatico (Zero Rotture)
+* **[functions.php](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/functions.php):**
+  * Aggiornata `AMPELOS_VERSION` a `1.2.0`.
+  * Aggiunti helper `ampelos_should_render_elementor()`, `ampelos_render_elementor_page()` e `ampelos_get_elementor_page_content()`: rilevano sia la modalità editor/anteprima di Elementor (`?elementor-preview`) sia le pagine salvate con blocchi Elementor non vuoti. Se una pagina non è ancora stata salvata con Elementor, continua a mostrare il design PHP nativo senza mai lasciare pagine vuote.
+  * Adeguata la regola CSS `ampelos_force_white_background_css()` (`.site-main:not(.ampelos-elementor-page) > section`) per consentire alle sezioni di Elementor di utilizzare sfondi colorati personalizzati (es. verde bosco `#15271d`, pergamena `#faf7f2`) preservando lo sfondo bianco del documento.
+  * Aggiunta funzione non-distruttiva `ampelos_ensure_elementor_ready_pages()` per creare le pagine `contatti` e `landing-pubblica` se mancanti, senza sovrascrivere contenuti esistenti.
+  * Aggiunta sezione **"Guida Elementor Free & Shortcode Pronti"** nella pagina di amministrazione **Stato Sito Ampelos**.
+* **Nuovo Template Dedicato:** Creato [elementor-fullwidth.php](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/templates/elementor-fullwidth.php) (`Ampelos – Pagina Elementor (Piena Larghezza)`).
+* **Tutti gli 11 Template Resi Elementor-Aware:** Aggiornati `front-page.php` (incluso fix chiusura HTML duplicata e supporto alla pagina `landing-pubblica` in Elementor per gli ospiti non abbonati), `templates/landing-page.php`, `page.php`, `page-chi-siamo.php`, `page-volume.php`, `page-autori.php`, `page-abbonati.php`, `page-contatti.php`, `page-percorsi.php`, `page-atlante.php`, `page-area-personale.php`.
+
+#### 2. Shortcode Dinamici, Form Contatti Reale (`wp_mail`) & Trigger Modali
+* **Shortcode aggiunti in [functions.php](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/functions.php):**
+  * `[ampelos_barra_benvenuto]` — barra benvenuto riservata agli abbonati.
+  * `[ampelos_in_primo_piano]` — articolo Cover Story dinamico (attributi `id`, `rubrica`).
+  * `[ampelos_ultimi_articoli]` — griglia articoli dinamica (attributi `numero`, `rubrica`, `escludi_primo`, `titolo`, `etichetta`, `mostra_link`, `solo_abbonati_badge`).
+  * `[ampelos_form_contatti]` — modulo contatti editoriale collegato al nuovo endpoint AJAX `ampelos_ajax_contact` con protezione honeypot e invio reale tramite `wp_mail()` (integrato anche in `page-contatti.php`).
+  * `[ampelos_autori]` — griglia profili collaboratori.
+  * `[ampelos_pulsante_accedi]` — pulsante per aprire modali Login / Registrati / Cerca.
+* **Trigger URL nativi in [ampelos.js](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/assets/js/ampelos.js):** Qualsiasi pulsante standard di Elementor Free con link `#ampelos-login`, `#ampelos-register`, `#ampelos-search`, `#ampelos-plan-mensile`, `#ampelos-plan-annuale` o `#ampelos-plan-sostenitore` apre automaticamente le modali native di Ampelos.
+
+#### 3. Generazione dei 9 Template JSON Importabili in Elementor Free
+Creata la cartella `elementor-templates/` con la guida [GUIDA_ELEMENTOR_FREE.md](file:///Users/mainstudio/Desktop/LAVORO/ampelos/elementor-templates/GUIDA_ELEMENTOR_FREE.md) e 9 file `.json` validati (solo widget nativi Elementor Free):
+1. `01-landing-pubblica.json`
+2. `02-home-abbonati.json`
+3. `03-chi-siamo.json`
+4. `04-volume-2027.json`
+5. `05-autori.json`
+6. `06-abbonati.json`
+7. `07-contatti.json`
+8. `08-percorsi.json`
+9. `09-atlante.json`
+
+#### 4. Validazione, Pacchetti ZIP e Rilascio (v1.2.0)
+* Tutti i 24 file PHP validati con PHP 8.3 (`0 errori`), `ampelos.js` validato con `node --check`, tutti i 9 JSON verificati con script Python.
+* Generati e copiati sulla Scrivania:
+  * `/Users/mainstudio/Desktop/hello-elementor-child.zip` (v1.2.0)
+  * `/Users/mainstudio/Desktop/ampelos-elementor-templates.zip` (archivio pronto per importazione in 1 clic su *Elementor > Template > Importa*).
+* Eseguito commit e push su GitHub (`origin/main`).

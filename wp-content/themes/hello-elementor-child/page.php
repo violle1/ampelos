@@ -8,6 +8,11 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+if (function_exists('ampelos_should_render_elementor') && ampelos_should_render_elementor()) {
+    ampelos_render_elementor_page();
+    return;
+}
+
 get_header();
 
 $request_uri = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '';

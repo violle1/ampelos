@@ -24,8 +24,107 @@ const AmpelosUI = (() => {
     initMobileNav();
     initTabs();
     initAjaxForms();
+    initContactForms();
+    initElementorTriggers();
     initSearchFilter();
     initBackToTop();
+  }
+
+  // Trigger nativi per pulsanti Elementor Free (#ampelos-login, #ampelos-register, #ampelos-search, #ampelos-plan-*)
+  function initElementorTriggers() {
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('a[href^="#ampelos-"], .ampelos-trigger-login, .ampelos-trigger-register, .ampelos-trigger-search');
+      if (!link) return;
+
+      const href = link.getAttribute('href') || '';
+
+      if (href === '#ampelos-login' || link.classList.contains('ampelos-trigger-login')) {
+        e.preventDefault();
+        openModal('modal-login');
+      } else if (href === '#ampelos-register' || link.classList.contains('ampelos-trigger-register')) {
+        e.preventDefault();
+        openModal('modal-register');
+      } else if (href === '#ampelos-search' || link.classList.contains('ampelos-trigger-search')) {
+        e.preventDefault();
+        openModal('modal-search');
+      } else if (href === '#ampelos-plan-mensile') {
+        e.preventDefault();
+        openRegisterPlan('mensile');
+      } else if (href === '#ampelos-plan-annuale') {
+        e.preventDefault();
+        openRegisterPlan('annuale');
+      } else if (href === '#ampelos-plan-sostenitore') {
+        e.preventDefault();
+        openRegisterPlan('sostenitore');
+      }
+    });
+  }
+
+  // Invio reale Form Contatti (usato sia da page-contatti.php che dallo shortcode [ampelos_form_contatti])
+  function initContactForms() {
+    const forms = document.querySelectorAll('.ampelos-ajax-contact-form');
+    if (!forms.length) return;
+
+    forms.forEach(form => {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const btn = form.querySelector('button[type="submit"]');
+        const feedback = form.parentElement.querySelector('.ampelos-contact-feedback');
+        const originalHtml = btn ? btn.innerHTML : '';
+
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = '<span>Invio in corso...</span>';
+        }
+
+        const formData = new FormData(form);
+        formData.append('action', 'ampelos_ajax_contact');
+        formData.append('security', settings.nonce);
+
+        fetch(settings.ajaxUrl, {
+          method: 'POST',
+          body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = data.success ? '<span>Messaggio Inviato ✓</span>' : originalHtml;
+          }
+          if (feedback) {
+            feedback.style.display = 'block';
+            if (data.success) {
+              feedback.style.background = '#eaf3ed';
+              feedback.style.color = '#174826';
+              feedback.style.borderColor = '#c2decb';
+              feedback.innerHTML = data.data.message;
+              form.reset();
+              setTimeout(() => {
+                if (btn) btn.innerHTML = originalHtml;
+              }, 3500);
+            } else {
+              feedback.style.background = '#fdf2f2';
+              feedback.style.color = '#991b1b';
+              feedback.style.borderColor = '#f5c2c7';
+              feedback.innerHTML = data.data && data.data.message ? data.data.message : 'Si è verificato un errore durante l\'invio. Riprova tra poco.';
+            }
+          }
+        })
+        .catch(() => {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+          }
+          if (feedback) {
+            feedback.style.display = 'block';
+            feedback.style.background = '#fdf2f2';
+            feedback.style.color = '#991b1b';
+            feedback.style.borderColor = '#f5c2c7';
+            feedback.innerHTML = 'Errore di connessione. Puoi scriverci direttamente a <strong>redazione@ampelos.it</strong>.';
+          }
+        });
+      });
+    });
   }
 
   function initBackToTop() {

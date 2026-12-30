@@ -2024,3 +2024,36 @@ Creata la cartella `elementor-templates/` con la guida [GUIDA_ELEMENTOR_FREE.md]
   * `/Users/mainstudio/Desktop/hello-elementor-child.zip` (v1.2.0)
   * `/Users/mainstudio/Desktop/ampelos-elementor-templates.zip` (archivio pronto per importazione in 1 clic su *Elementor > Template > Importa*).
 * Eseguito commit e push su GitHub (`origin/main`).
+
+
+## Interazione #50 — [2026-12-30 13:40:00]
+
+### 👤 Richieste Utente:
+```text
+<USER_REQUEST>
+puoi fare tutto tu un passo alla volta? (Passi 1 → 5 + ripristino Homepage originale)
+</USER_REQUEST>
+```
+
+### 🤖 Riepilogo Completo dei 5 Passi Eseguiti e Caricati Live via FTPS (`v1.2.1` → `v1.2.6`):
+
+1. **Passo 1 (`v1.2.1`) — Menu WordPress Reale con Estetica Identica:**
+   * Riscritti `Ampelos_Nav_Walker` e `Ampelos_Drawer_Nav_Walker` in [functions.php](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/functions.php) per generare il markup DOM nativo `<div class="ampelos-dropdown">` senza conflitti `.sub-menu` con Hello Elementor.
+   * Collegati [header.php](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/header.php) e [footer.php](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/footer.php) a `wp_nav_menu()` lasciando visibile il menu solo agli utenti loggati/abbonati.
+
+2. **Passo 2 (`v1.2.2`) — Importatore 1-Clic Elementor Free & Kit Globale:**
+   * Inclusi i 9 template JSON dentro `wp-content/themes/hello-elementor-child/elementor-templates/`.
+   * Aggiunte azioni 1-clic in **Stato Sito Ampelos** per configurare Colori/Font Globali sul Kit Elementor, restringere Elementor alle sole Pagine, importare i template senza duplicati e ripristinare il fallback PHP.
+
+3. **Passo 3 (`v1.2.3`) — Area Personale e Newsletter Reali su Database:**
+   * Modulo Newsletter del footer salvato in `ampelos_newsletter_subscribers` senza duplicati + export **CSV** pronto per Excel/Brevo/MailerLite/Mailchimp in **Stato Sito Ampelos**.
+   * Preferenze Newsletter, Profilo/Cambio Password (con rinnovo sessione), toggle Rinnovo Automatico e Ricevuta Fiscale stampabile/PDF reali su database in [page-area-personale.php](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/page-area-personale.php) e [ampelos.js](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/assets/js/ampelos.js).
+
+4. **Passo 4 (`v1.2.4` + Fix Homepage `v1.2.5`) — Pagamenti Stripe Nativi & Webhook HMAC:**
+   * Integrazione nativa Stripe via WordPress HTTP API (`https://api.stripe.com/v1/`): pannello chiavi/Price ID in **Stato Sito Ampelos**, Checkout per i 3 piani (con spedizione per *Sostenitore*), verifica immediata al rientro, Portale Clienti Stripe nell'Area Personale e endpoint Webhook REST `POST /wp-json/ampelos/v1/stripe-webhook` con verifica HMAC-SHA256 e anti-replay.
+   * Ripristinata la Homepage originale ([front-page.php](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/front-page.php) e [landing-page.php](file:///Users/mainstudio/Desktop/LAVORO/ampelos/wp-content/themes/hello-elementor-child/templates/landing-page.php)) su richiesta dell'utente, proteggendola da sovrascritture future.
+
+5. **Passo 5 (`v1.2.6`) — Email SMTP Aruba Nativo & Checklist Live Pre-Lancio:**
+   * Integrato PHPMailer SMTP autenticato nativo (`phpmailer_init`) precompilato per Aruba (`smtps.aruba.it`, porta `465 SSL`), con pulsante **Invia Email di Test** e diagnostica errori in tempo reale.
+   * Aggiunta in **Stato Sito Ampelos** la **Checklist Finale Pre-Lancio Live** (PHP 8.2/8.3, SSL, Elementor, Menu, SMTP, Stripe, Visibilità pubblica).
+   * Tutti i file caricati e verificati byte-per-byte via FTPS su Aruba e sincronizzati su GitHub (`origin/main`).

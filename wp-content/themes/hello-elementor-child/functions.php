@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly
 }
 
-define('AMPELOS_VERSION', '1.2.5');
+define('AMPELOS_VERSION', '1.2.6');
 define('AMPELOS_THEME_DIR', get_stylesheet_directory());
 define('AMPELOS_THEME_URI', get_stylesheet_directory_uri());
 
@@ -2733,6 +2733,72 @@ function ampelos_handle_stripe_webhook(WP_REST_Request $request) {
 }
 
 /**
+ * 9.7 SMTP AUTENTICATO NATIVO (ARUBA / QUALSIASI PROVIDER)
+ * Zero plugin esterni: configura PHPMailer nativo di WordPress per consegne affidabili
+ * (modulo Contatti, recupero password, notifiche) con parametri precompilati per Aruba.
+ */
+function ampelos_is_smtp_ready() {
+    $enabled = (bool) get_option('ampelos_smtp_enabled', 0);
+    $host    = trim((string) get_option('ampelos_smtp_host', ''));
+    $user    = trim((string) get_option('ampelos_smtp_user', ''));
+    $pass    = (string) get_option('ampelos_smtp_pass', '');
+    return ($enabled && !empty($host) && !empty($user) && !empty($pass));
+}
+
+add_action('phpmailer_init', 'ampelos_configure_phpmailer_smtp');
+function ampelos_configure_phpmailer_smtp($phpmailer) {
+    if (!ampelos_is_smtp_ready()) {
+        return;
+    }
+
+    $host       = trim((string) get_option('ampelos_smtp_host', 'smtps.aruba.it'));
+    $port       = intval(get_option('ampelos_smtp_port', 465));
+    $encryption = sanitize_key((string) get_option('ampelos_smtp_encryption', 'ssl'));
+    $user       = trim((string) get_option('ampelos_smtp_user', ''));
+    $pass       = (string) get_option('ampelos_smtp_pass', '');
+    $from_email = sanitize_email((string) get_option('ampelos_smtp_from_email', $user));
+    $from_name  = sanitize_text_field((string) get_option('ampelos_smtp_from_name', 'Ampelos • Rivista di Cultura del Vino'));
+
+    $phpmailer->isSMTP();
+    $phpmailer->Host       = $host;
+    $phpmailer->SMTPAuth   = true;
+    $phpmailer->Port       = ($port > 0) ? $port : 465;
+    $phpmailer->Username   = $user;
+    $phpmailer->Password   = $pass;
+    $phpmailer->SMTPSecure = in_array($encryption, array('ssl', 'tls'), true) ? $encryption : 'ssl';
+    $phpmailer->CharSet    = 'UTF-8';
+
+    if (is_email($from_email)) {
+        $phpmailer->From = $from_email;
+    }
+    if (!empty($from_name)) {
+        $phpmailer->FromName = $from_name;
+    }
+}
+
+add_filter('wp_mail_from', 'ampelos_filter_wp_mail_from');
+function ampelos_filter_wp_mail_from($original) {
+    if (ampelos_is_smtp_ready()) {
+        $from = sanitize_email((string) get_option('ampelos_smtp_from_email', get_option('ampelos_smtp_user', '')));
+        if (is_email($from)) {
+            return $from;
+        }
+    }
+    return $original;
+}
+
+add_filter('wp_mail_from_name', 'ampelos_filter_wp_mail_from_name');
+function ampelos_filter_wp_mail_from_name($original) {
+    if (ampelos_is_smtp_ready()) {
+        $name = sanitize_text_field((string) get_option('ampelos_smtp_from_name', ''));
+        if (!empty($name)) {
+            return $name;
+        }
+    }
+    return $original;
+}
+
+/**
  * 10. SETUP AUTOMATICO E POPOLAMENTO CONTENUTI DEMO (INTEGRALE)
  * Popola tassonomie, articoli demo, profili autori e pagine di servizio
  */
@@ -3184,6 +3250,53 @@ function ampelos_render_coming_soon_admin_page() {
         }
     }
 
+    // Salvataggio impostazioni SMTP Aruba
+    if (isset($_POST['ampelos_save_smtp']) && check_admin_referer('ampelos_smtp_action', 'ampelos_smtp_nonce')) {
+        update_option('ampelos_smtp_enabled', isset($_POST['ampelos_smtp_enabled']) ? 1 : 0);
+        update_option('ampelos_smtp_host', isset($_POST['ampelos_smtp_host']) ? trim(sanitize_text_field(wp_unslash($_POST['ampelos_smtp_host']))) : 'smtps.aruba.it');
+        update_option('ampelos_smtp_port', isset($_POST['ampelos_smtp_port']) ? intval($_POST['ampelos_smtp_port']) : 465);
+        $enc = isset($_POST['ampelos_smtp_encryption']) ? sanitize_key($_POST['ampelos_smtp_encryption']) : 'ssl';
+        update_option('ampelos_smtp_encryption', in_array($enc, array('ssl', 'tls'), true) ? $enc : 'ssl');
+        update_option('ampelos_smtp_user', isset($_POST['ampelos_smtp_user']) ? trim(sanitize_text_field(wp_unslash($_POST['ampelos_smtp_user']))) : '');
+        update_option('ampelos_smtp_from_email', isset($_POST['ampelos_smtp_from_email']) ? sanitize_email(wp_unslash($_POST['ampelos_smtp_from_email'])) : '');
+        update_option('ampelos_smtp_from_name', isset($_POST['ampelos_smtp_from_name']) ? sanitize_text_field(wp_unslash($_POST['ampelos_smtp_from_name'])) : 'Ampelos • Rivista di Cultura del Vino');
+
+        $new_smtp_pass = isset($_POST['ampelos_smtp_pass']) ? (string) wp_unslash($_POST['ampelos_smtp_pass']) : '';
+        if ($new_smtp_pass !== '') {
+            update_option('ampelos_smtp_pass', $new_smtp_pass, false);
+        }
+
+        echo '<div class="notice notice-success is-dismissible" style="border-left-color: #1a3325;"><p><strong>✓ Configurazione Email SMTP salvata con successo!</strong></p></div>';
+    }
+
+    // Invio Email di Test SMTP
+    if (isset($_POST['ampelos_send_test_email']) && check_admin_referer('ampelos_smtp_action', 'ampelos_smtp_nonce')) {
+        $test_to = isset($_POST['ampelos_smtp_test_to']) ? sanitize_email(wp_unslash($_POST['ampelos_smtp_test_to'])) : get_option('admin_email');
+        if (!is_email($test_to)) {
+            echo '<div class="notice notice-error is-dismissible"><p><strong>✕ Inserisci un indirizzo email destinatario valido per il test.</strong></p></div>';
+        } else {
+            $mail_error_msg = '';
+            $capture_error  = function ($wp_error) use (&$mail_error_msg) {
+                if (is_wp_error($wp_error)) {
+                    $mail_error_msg = $wp_error->get_error_message();
+                }
+            };
+            add_action('wp_mail_failed', $capture_error);
+            $sent = wp_mail(
+                $test_to,
+                '[Ampelos] Test invio email SMTP (' . date_i18n('d/m/Y H:i') . ')',
+                "Questa è un'email di verifica inviata dal pannello Stato Sito di Ampelos (" . home_url('/') . ").\n\nModalità attiva: " . (ampelos_is_smtp_ready() ? 'SMTP Autenticato (' . get_option('ampelos_smtp_host', 'smtps.aruba.it') . ')' : 'PHP mail() standard') . ".\n\nSe leggi questo messaggio nella posta in arrivo, la configurazione funziona correttamente!"
+            );
+            remove_action('wp_mail_failed', $capture_error);
+
+            if ($sent) {
+                echo '<div class="notice notice-success is-dismissible" style="border-left-color: #1a3325;"><p><strong>✓ Email di test inviata con successo a <code>' . esc_html($test_to) . '</code>!</strong> Controlla la casella di posta (e la cartella spam per sicurezza).</p></div>';
+            } else {
+                echo '<div class="notice notice-error is-dismissible"><p><strong>✕ Invio email fallito:</strong> ' . esc_html($mail_error_msg ?: 'Verifica host, porta, username e password della casella email.') . '</p></div>';
+            }
+        }
+    }
+
     $is_active = (bool) get_option('ampelos_coming_soon_active', 1);
     $title = get_option('ampelos_cs_title', 'La cultura del vino, nei tempi lenti del pensiero.');
     $subtitle = get_option('ampelos_cs_subtitle', 'Ampelos è una rivista trimestrale indipendente di cultura del vino, geografie e pensiero critico. Stiamo allestendo la piattaforma editoriale e l\'accesso per gli abbonati.');
@@ -3455,6 +3568,123 @@ function ampelos_render_coming_soon_admin_page() {
                     <?php endif; ?>
                 </div>
             </form>
+        </div>
+
+        <!-- SEZIONE EMAIL SMTP ARUBA NATIVO -->
+        <?php
+        $smtp_enabled    = (bool) get_option('ampelos_smtp_enabled', 0);
+        $smtp_host       = (string) get_option('ampelos_smtp_host', 'smtps.aruba.it');
+        $smtp_port       = intval(get_option('ampelos_smtp_port', 465));
+        $smtp_encryption = (string) get_option('ampelos_smtp_encryption', 'ssl');
+        $smtp_user       = (string) get_option('ampelos_smtp_user', '');
+        $smtp_has_pass   = !empty(get_option('ampelos_smtp_pass', ''));
+        $smtp_from_email = (string) get_option('ampelos_smtp_from_email', 'redazione@ampelos.it');
+        $smtp_from_name  = (string) get_option('ampelos_smtp_from_name', 'Ampelos • Rivista di Cultura del Vino');
+        $smtp_ready      = function_exists('ampelos_is_smtp_ready') && ampelos_is_smtp_ready();
+        ?>
+        <div style="margin-top: 28px; background: #ffffff; padding: 28px 32px; border-radius: 8px; border: 1px solid #c3c4c7; box-shadow: 0 2px 6px rgba(0,0,0,0.04);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px;">
+                <h2 style="font-size: 19px; color: #1a3325; margin: 0;">
+                    📧 Email SMTP Autenticato (Aruba)
+                </h2>
+                <span style="padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: <?php echo $smtp_ready ? '#e2f0e6' : '#f0f0f1'; ?>; color: <?php echo $smtp_ready ? '#1e6939' : '#50575e'; ?>;">
+                    <?php echo $smtp_ready ? '● SMTP Attivo' : '○ Invio PHP standard'; ?>
+                </span>
+            </div>
+            <p style="color: #646970; font-size: 13.5px; line-height: 1.6; margin-bottom: 18px;">
+                Configura la casella email <code>@ampelos.it</code> su Aruba (precompilata con <code>smtps.aruba.it</code> porta <code>465 SSL</code>) per garantire che i messaggi del modulo Contatti e il recupero password arrivino sempre in posta in arrivo senza finire nello spam.
+            </p>
+
+            <form method="post" action="">
+                <?php wp_nonce_field('ampelos_smtp_action', 'ampelos_smtp_nonce'); ?>
+                <table class="form-table" role="presentation">
+                    <tr>
+                        <th scope="row">Attiva Invio SMTP</th>
+                        <td>
+                            <label>
+                                <input type="checkbox" name="ampelos_smtp_enabled" value="1" <?php checked($smtp_enabled, true); ?>>
+                                Usa server SMTP autenticato per tutte le email inviate da WordPress
+                            </label>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="ampelos_smtp_host">Server SMTP (Host)</label></th>
+                        <td>
+                            <input type="text" name="ampelos_smtp_host" id="ampelos_smtp_host" value="<?php echo esc_attr($smtp_host); ?>" class="regular-text">
+                            <span class="description" style="margin-left: 8px;">Aruba: <code>smtps.aruba.it</code></span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="ampelos_smtp_port">Porta &amp; Sicurezza</label></th>
+                        <td style="display: flex; gap: 10px; align-items: center;">
+                            <input type="number" name="ampelos_smtp_port" id="ampelos_smtp_port" value="<?php echo intval($smtp_port); ?>" style="width: 90px;">
+                            <select name="ampelos_smtp_encryption">
+                                <option value="ssl" <?php selected($smtp_encryption, 'ssl'); ?>>SSL (Consigliato • Porta 465)</option>
+                                <option value="tls" <?php selected($smtp_encryption, 'tls'); ?>>STARTTLS (Porta 587)</option>
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="ampelos_smtp_user">Username Casella Email</label></th>
+                        <td><input type="text" name="ampelos_smtp_user" id="ampelos_smtp_user" value="<?php echo esc_attr($smtp_user); ?>" class="regular-text" placeholder="redazione@ampelos.it"></td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="ampelos_smtp_pass">Password Casella Email</label></th>
+                        <td><input type="password" name="ampelos_smtp_pass" id="ampelos_smtp_pass" value="" class="regular-text" autocomplete="off" placeholder="<?php echo $smtp_has_pass ? '•••••••• salvata (lascia vuoto per mantenere)' : 'Password della casella Aruba'; ?>"></td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="ampelos_smtp_from_email">Email &amp; Nome Mittente</label></th>
+                        <td>
+                            <input type="email" name="ampelos_smtp_from_email" id="ampelos_smtp_from_email" value="<?php echo esc_attr($smtp_from_email); ?>" class="regular-text" placeholder="redazione@ampelos.it" style="margin-bottom: 6px; display: block;">
+                            <input type="text" name="ampelos_smtp_from_name" value="<?php echo esc_attr($smtp_from_name); ?>" class="regular-text" placeholder="Ampelos • Rivista di Cultura del Vino">
+                        </td>
+                    </tr>
+                </table>
+
+                <div style="margin-top: 14px; padding-top: 16px; border-top: 1px solid #f0f0f1; display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
+                    <button type="submit" name="ampelos_save_smtp" class="button button-primary button-large" style="background: #1a3325; border-color: #1a3325;">
+                        Salva Configurazione SMTP
+                    </button>
+                    <input type="email" name="ampelos_smtp_test_to" value="<?php echo esc_attr(get_option('admin_email')); ?>" placeholder="email@destinatario.it" style="height: 36px; min-width: 220px;">
+                    <button type="submit" name="ampelos_send_test_email" class="button button-secondary button-large">
+                        ✉️ Invia Email di Test
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- CHECKLIST FINALE PRE-LANCIO IN TEMPO REALE -->
+        <?php
+        $php_ok       = version_compare(PHP_VERSION, '8.2.0', '>=') && version_compare(PHP_VERSION, '8.4.0', '<');
+        $ssl_ok       = is_ssl();
+        $menu_ok      = has_nav_menu('primary');
+        $el_ok        = defined('ELEMENTOR_VERSION');
+        $live_public  = !$is_active;
+        $checks       = array(
+            array('ok' => $php_ok,      'label' => 'Versione PHP consigliata (8.2 / 8.3)', 'detail' => 'Attuale sul server: PHP ' . PHP_VERSION),
+            array('ok' => $ssl_ok,      'label' => 'Certificato HTTPS / SSL attivo',       'detail' => $ssl_ok ? 'Connessione cifrata attiva' : 'Verifica HTTPS su Aruba'),
+            array('ok' => $el_ok,       'label' => 'Elementor Free attivo',                'detail' => $el_ok ? 'Elementor v' . ELEMENTOR_VERSION : 'Installa Elementor Free da Plugin'),
+            array('ok' => $menu_ok,     'label' => 'Menu WordPress assegnato',             'detail' => $menu_ok ? 'Gestibile da Aspetto → Menu (solo abbonati)' : 'Assegna un menu in Aspetto → Menu'),
+            array('ok' => $smtp_ready,  'label' => 'Email SMTP Aruba autenticate',         'detail' => $smtp_ready ? 'Attivo (' . $smtp_host . ')' : 'Da configurare sopra con casella @ampelos.it'),
+            array('ok' => $stripe_ready,'label' => 'Pagamenti Stripe reali',               'detail' => $stripe_ready ? 'Attivo con Checkout + Webhook' : 'In modalità demo (inserisci chiavi Stripe sopra)'),
+            array('ok' => $live_public, 'label' => 'Visibilità pubblica del sito',         'detail' => $live_public ? 'Sito aperto al pubblico' : 'In Allestimento (spegni lo switch in alto al lancio)'),
+        );
+        ?>
+        <div style="margin-top: 28px; background: #ffffff; padding: 28px 32px; border-radius: 8px; border: 1px solid #c3c4c7; box-shadow: 0 2px 6px rgba(0,0,0,0.04);">
+            <h2 style="font-size: 19px; color: #1a3325; margin-top: 0; margin-bottom: 12px;">
+                🚀 Checklist Finale Pre-Lancio (Stato Live)
+            </h2>
+            <table class="widefat striped" style="font-size: 13px;">
+                <tbody>
+                    <?php foreach ($checks as $c) : ?>
+                        <tr>
+                            <td style="width: 34px; text-align: center; font-size: 15px;"><?php echo $c['ok'] ? '🟢' : '🟡'; ?></td>
+                            <td style="width: 44%;"><strong><?php echo esc_html($c['label']); ?></strong></td>
+                            <td style="color: #50575e;"><?php echo esc_html($c['detail']); ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
         </div>
     </div>
     <?php

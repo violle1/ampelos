@@ -5,7 +5,7 @@ Description: Tema child per Hello Elementor sviluppato per la rivista Ampelos - 
 Author: Redazione Ampelos
 Author URI: https://ampelos.it
 Template: hello-elementor
-Version: 1.2.0
+Version: 1.2.1
 Text Domain: hello-elementor-child-ampelos
 */
 
@@ -240,32 +240,38 @@ img {
   border-top: 1px solid var(--ampelos-border-light);
   padding: 0;
 }
+.ampelos-nav-bar ul.ampelos-menu-primary,
 .ampelos-menu-primary {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 28px;
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 28px !important;
 }
 .ampelos-menu-primary > li {
-  position: relative;
-  padding: 12px 0;
+  position: relative !important;
+  padding: 12px 0 !important;
+  margin: 0 !important;
+  list-style: none !important;
 }
 .ampelos-menu-primary > li > a {
-  font-family: var(--font-sans);
-  font-size: 13.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ampelos-primary);
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 0;
-  position: relative;
-  text-decoration: none;
+  font-family: var(--font-sans) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.08em !important;
+  color: var(--ampelos-primary) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  padding: 4px 0 !important;
+  position: relative !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
 }
 .ampelos-menu-primary > li > a::after {
   content: '';
@@ -283,47 +289,57 @@ img {
 }
 
 /* Dropdown Submenu (Leggi: Questioni, Luoghi, Idee, Voci) */
+.ampelos-nav-bar .ampelos-dropdown,
 .ampelos-dropdown {
-  position: absolute;
-  top: 100%;
-  left: 50%;
+  display: block !important;
+  position: absolute !important;
+  top: 100% !important;
+  left: 50% !important;
   transform: translateX(-50%) translateY(10px);
-  background: #ffffff;
-  min-width: 290px;
-  box-shadow: var(--shadow-md);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--ampelos-border);
-  padding: 12px 0;
+  background: #ffffff !important;
+  min-width: 290px !important;
+  box-shadow: var(--shadow-md) !important;
+  border-radius: var(--radius-md) !important;
+  border: 1px solid var(--ampelos-border) !important;
+  padding: 12px 0 !important;
+  margin: 0 !important;
   opacity: 0;
   visibility: hidden;
   transition: all 0.2s ease;
-  z-index: 120;
+  z-index: 120 !important;
+  text-align: left !important;
 }
-.ampelos-menu-primary > li:hover .ampelos-dropdown {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(-50%) translateY(0);
+.ampelos-menu-primary > li:hover > .ampelos-dropdown,
+.ampelos-menu-primary > li:focus-within > .ampelos-dropdown {
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: translateX(-50%) translateY(0) !important;
 }
 .ampelos-dropdown-item {
-  display: block;
-  padding: 10px 20px;
+  display: block !important;
+  padding: 10px 20px !important;
   transition: background 0.2s ease;
-  text-decoration: none;
+  text-decoration: none !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
 }
 .ampelos-dropdown-item:hover {
-  background: var(--ampelos-paper);
+  background: var(--ampelos-paper) !important;
 }
 .ampelos-dropdown-title {
-  font-family: var(--font-serif);
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--ampelos-primary);
-  margin-bottom: 2px;
+  font-family: var(--font-serif) !important;
+  font-size: 17px !important;
+  font-weight: 600 !important;
+  color: var(--ampelos-primary) !important;
+  margin-bottom: 2px !important;
+  line-height: 1.25 !important;
 }
 .ampelos-dropdown-desc {
-  font-family: var(--font-sans);
-  font-size: 12px;
-  color: var(--ampelos-text-muted);
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--ampelos-text-muted) !important;
+  line-height: 1.4 !important;
 }
 
 /* Tag Badge for Future Activation */

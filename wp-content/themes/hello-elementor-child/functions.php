@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly
 }
 
-define('AMPELOS_VERSION', '1.2.0');
+define('AMPELOS_VERSION', '1.2.1');
 define('AMPELOS_THEME_DIR', get_stylesheet_directory());
 define('AMPELOS_THEME_URI', get_stylesheet_directory_uri());
 
@@ -231,30 +231,92 @@ function ampelos_register_theme_menus() {
 
 /**
  * Custom Walker per Menu Principale Ampelos
- * Gestisce dropdown multilivello, descrizioni dei saggi e badge "In arrivo"
+ * Genera il markup DOM identico al design originale (<div class="ampelos-dropdown"> + <a class="ampelos-dropdown-item">)
+ * prevenendo conflitti con gli stili .sub-menu del tema genitore Hello Elementor.
  */
 class Ampelos_Nav_Walker extends Walker_Nav_Menu {
+    public function display_element($element, &$children_elements, $max_depth, $depth, $args, &$output) {
+        if (!$element) {
+            return;
+        }
+        $id_field = $this->db_fields['id'];
+        if (isset($args[0]) && is_object($args[0])) {
+            $args[0]->has_children = !empty($children_elements[$element->$id_field]);
+        }
+        parent::display_element($element, $children_elements, $max_depth, $depth, $args, $output);
+    }
+
     public function start_lvl(&$output, $depth = 0, $args = null) {
-        $indent = str_repeat("\t", $depth);
-        $output .= "\n$indent<ul class=\"sub-menu ampelos-dropdown\">\n";
+        if ($depth === 0) {
+            $output .= "\n<div class=\"ampelos-dropdown\">\n";
+        }
     }
 
     public function end_lvl(&$output, $depth = 0, $args = null) {
-        $indent = str_repeat("\t", $depth);
-        $output .= "$indent</ul>\n";
+        if ($depth === 0) {
+            $output .= "</div>\n";
+        }
     }
 
     public function start_el(&$output, $item, $depth = 0, $args = null, $id = 0) {
-        $indent = ($depth) ? str_repeat("\t", $depth) : '';
         $classes = empty($item->classes) ? array() : (array) $item->classes;
-        $has_children = in_array('menu-item-has-children', $classes) || !empty($item->has_children);
+        $has_children = in_array('menu-item-has-children', $classes, true) || !empty($args->has_children);
 
+        $atts = array(
+            'title'  => !empty($item->attr_title) ? $item->attr_title : '',
+            'target' => !empty($item->target)     ? $item->target     : '',
+            'rel'    => !empty($item->xfn)        ? $item->xfn        : '',
+            'href'   => !empty($item->url)        ? $item->url        : '#',
+        );
+
+        $title = apply_filters('the_title', $item->title, $item->ID);
+
+        // Voci di secondo livello: link diretti dentro <div class="ampelos-dropdown"> (senza <li>!)
+        if ($depth > 0) {
+            $atts['class'] = 'ampelos-dropdown-item';
+            $atts = apply_filters('nav_menu_link_attributes', $atts, $item, $args, $depth);
+
+            $attributes = '';
+            foreach ($atts as $attr => $value) {
+                if (!empty($value)) {
+                    $value = ('href' === $attr) ? esc_url($value) : esc_attr($value);
+                    $attributes .= ' ' . $attr . '="' . $value . '"';
+                }
+            }
+
+            $desc = !empty($item->description) ? $item->description : '';
+            if (empty($desc)) {
+                $slug = sanitize_title($item->title);
+                if ($slug === 'tutti-gli-articoli') {
+                    $desc = 'Tutta la produzione editoriale e archivio';
+                } elseif ($slug === 'questioni') {
+                    $desc = 'Fatti e cambiamenti nel settore vitivinicolo';
+                } elseif ($slug === 'luoghi') {
+                    $desc = 'Territori, comunità e paesaggi';
+                } elseif ($slug === 'idee') {
+                    $desc = 'Saggi, interpretazioni e pensiero critico';
+                } elseif ($slug === 'voci') {
+                    $desc = 'Interviste e ritratti ai protagonisti';
+                }
+            }
+
+            $item_output  = '<a' . $attributes . '>';
+            $item_output .= '<div class="ampelos-dropdown-title">' . esc_html($title) . '</div>';
+            if (!empty($desc)) {
+                $item_output .= '<div class="ampelos-dropdown-desc">' . esc_html($desc) . '</div>';
+            }
+            $item_output .= '</a>' . "\n";
+
+            $output .= apply_filters('walker_nav_menu_start_el', $item_output, $item, $depth, $args);
+            return;
+        }
+
+        // Voci di primo livello: <li class="...">
         if ($has_children) {
             $classes[] = 'has-dropdown';
         }
 
-        // Rilevamento pagina corrente
-        $uri = isset($_SERVER['REQUEST_URI']) ? trim(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/') : '';
+        $uri = isset($_SERVER['REQUEST_URI']) ? trim((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/') : '';
         $item_slug = sanitize_title($item->title);
         if ($item_slug === 'home' && is_front_page()) {
             $classes[] = 'current-menu-item';
@@ -268,6 +330,8 @@ class Ampelos_Nav_Walker extends Walker_Nav_Menu {
             $classes[] = 'current-menu-item';
         } elseif ($item_slug === 'chi-siamo' && (is_page('chi-siamo') || $uri === 'chi-siamo')) {
             $classes[] = 'current-menu-item';
+        } elseif ($item_slug === 'contatti' && (is_page('contatti') || $uri === 'contatti')) {
+            $classes[] = 'current-menu-item';
         } elseif ($item_slug === 'leggi' && (is_home() || is_singular('post') || is_tax('rubrica') || strpos($uri, 'tutti-gli-articoli') !== false || strpos($uri, 'rubrica') !== false)) {
             $classes[] = 'current-menu-item';
         }
@@ -275,20 +339,9 @@ class Ampelos_Nav_Walker extends Walker_Nav_Menu {
         $class_names = join(' ', apply_filters('nav_menu_css_class', array_filter(array_unique($classes)), $item, $args, $depth));
         $class_names = $class_names ? ' class="' . esc_attr($class_names) . '"' : '';
 
-        $output .= $indent . '<li' . $class_names . '>';
-
-        $atts = array();
-        $atts['title']  = !empty($item->attr_title) ? $item->attr_title : '';
-        $atts['target'] = !empty($item->target)     ? $item->target     : '';
-        $atts['rel']    = !empty($item->xfn)        ? $item->xfn        : '';
-        $atts['href']   = !empty($item->url)        ? $item->url        : '';
-
-        if ($depth > 0) {
-            $atts['class'] = 'ampelos-dropdown-item';
-        }
+        $output .= '<li' . $class_names . '>';
 
         $atts = apply_filters('nav_menu_link_attributes', $atts, $item, $args, $depth);
-
         $attributes = '';
         foreach ($atts as $attr => $value) {
             if (!empty($value)) {
@@ -297,40 +350,25 @@ class Ampelos_Nav_Walker extends Walker_Nav_Menu {
             }
         }
 
-        $title = apply_filters('the_title', $item->title, $item->ID);
-
-        $item_output = isset($args->before) ? $args->before : '';
+        $item_output  = isset($args->before) ? $args->before : '';
         $item_output .= '<a' . $attributes . '>';
-
-        if ($depth > 0) {
-            $item_output .= '<div class="ampelos-dropdown-title">' . $title . '</div>';
-            $desc = !empty($item->description) ? $item->description : '';
-            if (empty($desc)) {
-                $slug = sanitize_title($item->title);
-                if ($slug === 'tutti-gli-articoli') $desc = 'Tutta la produzione editoriale e archivio';
-                elseif ($slug === 'questioni') $desc = 'Fatti e cambiamenti nel settore vitivinicolo';
-                elseif ($slug === 'luoghi') $desc = 'Territori, comunità e paesaggi';
-                elseif ($slug === 'idee') $desc = 'Saggi, interpretazioni e pensiero critico';
-                elseif ($slug === 'voci') $desc = 'Interviste e ritratti ai protagonisti';
-            }
-            if (!empty($desc)) {
-                $item_output .= '<div class="ampelos-dropdown-desc">' . esc_html($desc) . '</div>';
-            }
-        } else {
-            $item_output .= $title;
-            if ($has_children) {
-                $item_output .= ' <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>';
-            }
-            $slug_check = sanitize_title($item->title);
-            if ($slug_check === 'percorsi' || $slug_check === 'atlante' || in_array('tag-future', $classes)) {
-                $item_output .= ' <span class="ampelos-tag-future">In arrivo</span>';
-            }
+        $item_output .= esc_html($title);
+        if ($has_children) {
+            $item_output .= ' <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>';
         }
-
+        if ($item_slug === 'percorsi' || $item_slug === 'atlante' || in_array('tag-future', $classes, true)) {
+            $item_output .= ' <span class="ampelos-tag-future">In arrivo</span>';
+        }
         $item_output .= '</a>';
         $item_output .= isset($args->after) ? $args->after : '';
 
         $output .= apply_filters('walker_nav_menu_start_el', $item_output, $item, $depth, $args);
+    }
+
+    public function end_el(&$output, $item, $depth = 0, $args = null) {
+        if ($depth === 0) {
+            $output .= "</li>\n";
+        }
     }
 }
 
@@ -341,39 +379,44 @@ class Ampelos_Drawer_Nav_Walker extends Walker_Nav_Menu {
     public function display_element($element, &$children_elements, $max_depth, $depth, $args, &$output) {
         if (!$element) return;
         $id_field = $this->db_fields['id'];
-        if (is_object($args[0])) {
+        if (isset($args[0]) && is_object($args[0])) {
             $args[0]->has_children = !empty($children_elements[$element->$id_field]);
         }
         parent::display_element($element, $children_elements, $max_depth, $depth, $args, $output);
     }
 
     public function start_lvl(&$output, $depth = 0, $args = null) {
-        $output .= "\n<div class=\"ampelos-drawer-subnav\">\n";
+        if ($depth === 0) {
+            $output .= "\n<div class=\"ampelos-drawer-subnav\">\n";
+        }
     }
 
     public function end_lvl(&$output, $depth = 0, $args = null) {
-        $output .= "</div>\n";
+        if ($depth === 0) {
+            $output .= "</div>\n";
+        }
     }
 
     public function start_el(&$output, $item, $depth = 0, $args = null, $id = 0) {
-        $has_children = !empty($args->has_children);
+        $classes = empty($item->classes) ? array() : (array) $item->classes;
+        $has_children = in_array('menu-item-has-children', $classes, true) || !empty($args->has_children);
         $title = apply_filters('the_title', $item->title, $item->ID);
         $url = !empty($item->url) ? esc_url($item->url) : '#';
 
         if ($depth === 0) {
             $output .= '<li>';
             $output .= '<a href="' . $url . '">';
-            $output .= '<strong>' . $title . '</strong>';
+            $output .= '<strong>' . esc_html($title) . '</strong>';
             if ($has_children) {
                 $output .= ' <span>→</span>';
             }
             $slug_check = sanitize_title($item->title);
-            if ($slug_check === 'percorsi' || $slug_check === 'atlante') {
+            if ($slug_check === 'percorsi' || $slug_check === 'atlante' || in_array('tag-future', $classes, true)) {
                 $output .= ' <span class="ampelos-tag-future">In arrivo</span>';
             }
             $output .= '</a>';
         } else {
-            $output .= '<a href="' . $url . '">• ' . $title . '</a>';
+            $output .= '<a href="' . $url . '">• ' . esc_html($title) . '</a>' . "\n";
         }
     }
 
@@ -467,7 +510,8 @@ function ampelos_default_drawer_menu() {
     <li><a href="<?php echo esc_url(home_url('/atlante/')); ?>">Atlante <span class="ampelos-tag-future">In arrivo</span></a></li>
     <li><a href="<?php echo esc_url(home_url('/autori/')); ?>">Autori</a></li>
     <li><a href="<?php echo esc_url(home_url('/volume/')); ?>">Volume Monografico</a></li>
-    <li><a href="<?php echo esc_url(home_url('/chi-siamo/')); ?>">Chi siamo</a></li>
+    <li><a href="<?php echo esc_url(home_url('/chi-siamo/')); ?>"><strong>Chi siamo</strong></a></li>
+    <li><a href="<?php echo esc_url(home_url('/contatti/')); ?>"><strong>Contatti</strong></a></li>
     <?php
 }
 

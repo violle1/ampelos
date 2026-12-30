@@ -25,9 +25,172 @@ const AmpelosUI = (() => {
     initTabs();
     initAjaxForms();
     initContactForms();
+    initDashboardAndNewsletterForms();
     initElementorTriggers();
     initSearchFilter();
     initBackToTop();
+  }
+
+  // Gestione reale Newsletter Footer + Preferenze, Profilo e Rinnovo Area Personale
+  function initDashboardAndNewsletterForms() {
+    const showBox = (box, ok, text) => {
+      if (!box) return;
+      box.style.display = 'block';
+      if (ok) {
+        box.style.background = '#eaf3ed';
+        box.style.color = '#174826';
+        box.style.borderColor = '#c2decb';
+      } else {
+        box.style.background = '#fdf2f2';
+        box.style.color = '#991b1b';
+        box.style.borderColor = '#f5c2c7';
+      }
+      box.textContent = text;
+    };
+
+    // 1. Newsletter Footer
+    document.querySelectorAll('.ampelos-form-newsletter').forEach(form => {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const btn = form.querySelector('button[type="submit"]');
+        const fb  = form.querySelector('.ampelos-newsletter-feedback');
+        const orig = btn ? btn.textContent : 'Iscriviti';
+        if (btn) { btn.disabled = true; btn.textContent = '...'; }
+
+        const fd = new FormData(form);
+        fd.append('action', 'ampelos_newsletter_subscribe');
+        fd.append('security', settings.nonce);
+
+        fetch(settings.ajaxUrl, { method: 'POST', body: fd })
+          .then(r => r.json())
+          .then(data => {
+            if (btn) { btn.disabled = false; btn.textContent = orig; }
+            if (fb) {
+              fb.style.display = 'block';
+              if (data.success) {
+                fb.style.background = 'rgba(74, 222, 128, 0.14)';
+                fb.style.color = '#bbf7d0';
+                fb.textContent = data.data.message;
+                form.reset();
+              } else {
+                fb.style.background = 'rgba(248, 113, 113, 0.16)';
+                fb.style.color = '#fecaca';
+                fb.textContent = (data.data && data.data.message) || 'Errore durante l\'iscrizione.';
+              }
+            }
+          })
+          .catch(() => {
+            if (btn) { btn.disabled = false; btn.textContent = orig; }
+          });
+      });
+    });
+
+    // 2. Preferenze Newsletter Area Personale
+    const nlForm = document.getElementById('ampelos-form-newsletter-prefs');
+    if (nlForm) {
+      nlForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const btn = nlForm.querySelector('button[type="submit"]');
+        const fb  = document.getElementById('ampelos-nl-prefs-feedback');
+        const orig = btn ? btn.textContent : '';
+        if (btn) { btn.disabled = true; btn.textContent = 'Salvataggio...'; }
+
+        const fd = new FormData(nlForm);
+        fd.append('action', 'ampelos_save_newsletter_prefs');
+        fd.append('security', settings.nonce);
+
+        fetch(settings.ajaxUrl, { method: 'POST', body: fd })
+          .then(r => r.json())
+          .then(data => {
+            if (btn) { btn.disabled = false; btn.textContent = orig; }
+            showBox(fb, !!data.success, (data.data && data.data.message) || 'Operazione completata.');
+          })
+          .catch(() => {
+            if (btn) { btn.disabled = false; btn.textContent = orig; }
+            showBox(fb, false, 'Errore di rete durante il salvataggio.');
+          });
+      });
+    }
+
+    // 3. Aggiornamento Profilo & Password Area Personale
+    const profForm = document.getElementById('ampelos-form-profile');
+    if (profForm) {
+      profForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const btn = profForm.querySelector('button[type="submit"]');
+        const fb  = document.getElementById('ampelos-profile-feedback');
+        const orig = btn ? btn.textContent : '';
+        if (btn) { btn.disabled = true; btn.textContent = 'Salvataggio...'; }
+
+        const fd = new FormData(profForm);
+        fd.append('action', 'ampelos_update_profile');
+        fd.append('security', settings.nonce);
+
+        fetch(settings.ajaxUrl, { method: 'POST', body: fd })
+          .then(r => r.json())
+          .then(data => {
+            if (btn) { btn.disabled = false; btn.textContent = orig; }
+            showBox(fb, !!data.success, (data.data && data.data.message) || 'Profilo aggiornato.');
+            if (data.success) {
+              const passInput = document.getElementById('ampelos-profile-pass');
+              if (passInput) passInput.value = '';
+            }
+          })
+          .catch(() => {
+            if (btn) { btn.disabled = false; btn.textContent = orig; }
+            showBox(fb, false, 'Errore di rete durante l\'aggiornamento del profilo.');
+          });
+      });
+    }
+
+    // 4. Toggle Rinnovo Automatico Abbonamento
+    const renewBtn = document.getElementById('ampelos-btn-toggle-renew');
+    if (renewBtn) {
+      renewBtn.addEventListener('click', () => {
+        const isActive = renewBtn.getAttribute('data-active') === '1';
+        const promptMsg = isActive
+          ? 'Vuoi davvero disattivare il rinnovo automatico? Manterrai l\'accesso fino alla scadenza del periodo attivo.'
+          : 'Vuoi riattivare il rinnovo automatico del tuo abbonamento?';
+        if (!confirm(promptMsg)) return;
+
+        const fb = document.getElementById('ampelos-renew-feedback');
+        renewBtn.disabled = true;
+
+        const fd = new FormData();
+        fd.append('action', 'ampelos_toggle_auto_renew');
+        fd.append('security', settings.nonce);
+
+        fetch(settings.ajaxUrl, { method: 'POST', body: fd })
+          .then(r => r.json())
+          .then(data => {
+            renewBtn.disabled = false;
+            if (data.success) {
+              const nowActive = data.data.status === 'active';
+              renewBtn.setAttribute('data-active', nowActive ? '1' : '0');
+              renewBtn.textContent = nowActive ? 'Disattiva rinnovo automatico' : 'Riattiva rinnovo automatico';
+              renewBtn.style.color = nowActive ? '#9d3a3a' : '';
+              renewBtn.style.borderColor = nowActive ? '#d8aaaa' : '';
+
+              const badge = document.getElementById('ampelos-renew-badge');
+              if (badge) {
+                badge.style.background = nowActive ? '#e2f0e6' : '#fef3c7';
+                badge.style.color = nowActive ? '#1e6939' : '#92400e';
+                const dot = badge.querySelector('span:first-child');
+                if (dot) dot.style.background = nowActive ? '#22c55e' : '#f59e0b';
+                const txt = badge.querySelector('.ampelos-renew-badge-text');
+                if (txt) txt.textContent = nowActive ? 'Attivo & Rinnovabile' : 'Attivo • Rinnovo disattivato';
+              }
+              showBox(fb, true, data.data.message);
+            } else {
+              showBox(fb, false, (data.data && data.data.message) || 'Errore durante l\'aggiornamento.');
+            }
+          })
+          .catch(() => {
+            renewBtn.disabled = false;
+            showBox(fb, false, 'Errore di rete.');
+          });
+      });
+    }
   }
 
   // Trigger nativi per pulsanti Elementor Free (#ampelos-login, #ampelos-register, #ampelos-search, #ampelos-plan-*)

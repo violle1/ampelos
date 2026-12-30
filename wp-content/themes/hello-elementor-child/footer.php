@@ -56,11 +56,12 @@ if (!defined('ABSPATH')) {
                 <p style="color: #a2b5aa; font-size: 13px; margin-bottom: 16px;">
                     Ricevi ogni giovedì la lettera del Direttore con anticipazioni sui saggi e riflessioni settimanali.
                 </p>
-                <form class="ampelos-form-newsletter" onsubmit="event.preventDefault(); alert('Grazie per esserti iscritto alla newsletter di Ampelos.');">
+                <form class="ampelos-form-newsletter" method="post">
                     <div style="display: flex; gap: 8px;">
-                        <input type="email" placeholder="Il tuo indirizzo email" required class="ampelos-form-input" style="background:#0e1d15; border-color: rgba(255,255,255,0.15); color: #fff;">
+                        <input type="email" name="email" placeholder="Il tuo indirizzo email" required class="ampelos-form-input" style="background:#0e1d15; border-color: rgba(255,255,255,0.15); color: #fff;">
                         <button type="submit" class="ampelos-btn ampelos-btn-terracotta" style="flex-shrink: 0;">Iscriviti</button>
                     </div>
+                    <div class="ampelos-newsletter-feedback" style="display: none; margin-top: 10px; font-size: 12.5px; line-height: 1.45; padding: 8px 10px; border-radius: 4px;"></div>
                 </form>
                 <div style="margin-top: 20px;">
                     <a href="<?php echo esc_url(home_url('/abbonati/')); ?>" class="ampelos-btn ampelos-btn-outline" style="border-color: #557563; color: #d0ded6; width: 100%; text-align: center;">

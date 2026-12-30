@@ -23,6 +23,16 @@ $user_id      = get_current_user_id();
 $sub_plan    = get_user_meta($user_id, 'ampelos_subscription_plan', true) ?: 'annuale';
 $sub_status  = get_user_meta($user_id, 'ampelos_subscription_status', true) ?: 'active';
 $saved_posts = (array) get_user_meta($user_id, 'ampelos_saved_articles', true) ?: array();
+
+$nl_lettera_raw   = get_user_meta($user_id, 'ampelos_nl_lettera', true);
+$nl_territori_raw = get_user_meta($user_id, 'ampelos_nl_territori', true);
+$nl_volume_raw    = get_user_meta($user_id, 'ampelos_nl_volume', true);
+$nl_lettera       = ($nl_lettera_raw === '' || $nl_lettera_raw === '1');
+$nl_territori     = ($nl_territori_raw === '' || $nl_territori_raw === '1');
+$nl_volume        = ($nl_volume_raw === '' || $nl_volume_raw === '1');
+
+$auto_renew_active = (get_user_meta($user_id, 'ampelos_auto_renew', true) !== 'paused');
+$receipt_url       = wp_nonce_url(add_query_arg('ampelos_receipt', '1', home_url('/')), 'ampelos_receipt_nonce');
 ?>
 
 <main id="primary" class="site-main ampelos-dashboard">
@@ -170,24 +180,26 @@ $saved_posts = (array) get_user_meta($user_id, 'ampelos_saved_articles', true) ?
                                 Scegli quali comunicazioni e approfondimenti via email desideri ricevere dalla redazione.
                             </p>
 
-                            <form onsubmit="event.preventDefault(); alert('Preferenze newsletter aggiornate con successo.');">
+                            <div id="ampelos-nl-prefs-feedback" style="display: none; padding: 12px 16px; border-radius: var(--radius-sm); margin-bottom: 18px; font-size: 13.5px; border: 1px solid #c2decb; background: #eaf3ed; color: #174826;"></div>
+
+                            <form id="ampelos-form-newsletter-prefs" method="post">
                                 <div style="display: grid; gap: 16px; margin-bottom: 24px;">
                                     <label style="display: flex; gap: 14px; align-items: flex-start; cursor: pointer; padding: 14px; background: var(--ampelos-bg); border-radius: var(--radius-sm); border: 1px solid var(--ampelos-border-light);">
-                                        <input type="checkbox" checked style="margin-top: 4px; accent-color: var(--ampelos-primary);">
+                                        <input type="checkbox" name="nl_lettera" value="1" <?php checked($nl_lettera, true); ?> style="margin-top: 4px; accent-color: var(--ampelos-primary);">
                                         <div>
                                             <strong style="font-size: 15px; color: var(--ampelos-primary);">La Lettera del Giovedì</strong>
                                             <div style="font-size: 13px; color: var(--ampelos-text-muted); margin-top: 3px;">Editoriale settimanale del Direttore e retroscena delle inchieste in corso sul campo.</div>
                                         </div>
                                     </label>
                                     <label style="display: flex; gap: 14px; align-items: flex-start; cursor: pointer; padding: 14px; background: var(--ampelos-bg); border-radius: var(--radius-sm); border: 1px solid var(--ampelos-border-light);">
-                                        <input type="checkbox" checked style="margin-top: 4px; accent-color: var(--ampelos-primary);">
+                                        <input type="checkbox" name="nl_territori" value="1" <?php checked($nl_territori, true); ?> style="margin-top: 4px; accent-color: var(--ampelos-primary);">
                                         <div>
                                             <strong style="font-size: 15px; color: var(--ampelos-primary);">Note dal Vigneto &amp; Territori</strong>
                                             <div style="font-size: 13px; color: var(--ampelos-text-muted); margin-top: 3px;">Segnalazioni su geologie, nuove carte dell'Atlante e reportage dalle vigne d'Europa.</div>
                                         </div>
                                     </label>
                                     <label style="display: flex; gap: 14px; align-items: flex-start; cursor: pointer; padding: 14px; background: var(--ampelos-bg); border-radius: var(--radius-sm); border: 1px solid var(--ampelos-border-light);">
-                                        <input type="checkbox" checked style="margin-top: 4px; accent-color: var(--ampelos-primary);">
+                                        <input type="checkbox" name="nl_volume" value="1" <?php checked($nl_volume, true); ?> style="margin-top: 4px; accent-color: var(--ampelos-primary);">
                                         <div>
                                             <strong style="font-size: 15px; color: var(--ampelos-primary);">Aggiornamenti sul Volume 2027</strong>
                                             <div style="font-size: 13px; color: var(--ampelos-text-muted); margin-top: 3px;">Diario di tipografia, campionari carte Fedrigoni e dettagli sulla spedizione tracciata del libro.</div>
@@ -214,8 +226,9 @@ $saved_posts = (array) get_user_meta($user_id, 'ampelos_saved_articles', true) ?
                                         <span style="font-size: 11.5px; text-transform: uppercase; font-weight: 700; color: var(--ampelos-sage); letter-spacing: 0.08em;">Piano Sottoscritto</span>
                                         <h4 style="margin: 4px 0 0; font-size: 22px; color: var(--ampelos-primary);">Digitale <?php echo esc_html(ucfirst($sub_plan)); ?></h4>
                                     </div>
-                                    <span style="background: #e2f0e6; color: #1e6939; font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: var(--radius-pill); display: inline-flex; align-items: center; gap: 6px;">
-                                        <span style="width: 7px; height: 7px; border-radius: 50%; background: #22c55e;"></span> Attivo &amp; Rinnovabile
+                                    <span id="ampelos-renew-badge" style="background: <?php echo $auto_renew_active ? '#e2f0e6' : '#fef3c7'; ?>; color: <?php echo $auto_renew_active ? '#1e6939' : '#92400e'; ?>; font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: var(--radius-pill); display: inline-flex; align-items: center; gap: 6px;">
+                                        <span style="width: 7px; height: 7px; border-radius: 50%; background: <?php echo $auto_renew_active ? '#22c55e' : '#f59e0b'; ?>;"></span>
+                                        <span class="ampelos-renew-badge-text"><?php echo $auto_renew_active ? 'Attivo &amp; Rinnovabile' : 'Attivo • Rinnovo disattivato'; ?></span>
                                     </span>
                                 </div>
                                 <div style="font-size: 14px; color: var(--ampelos-text-muted); line-height: 1.6;">
@@ -248,13 +261,15 @@ $saved_posts = (array) get_user_meta($user_id, 'ampelos_saved_articles', true) ?
                                 </div>
                             </div>
 
+                            <div id="ampelos-renew-feedback" style="display: none; padding: 12px 16px; border-radius: var(--radius-sm); margin-bottom: 18px; font-size: 13.5px; border: 1px solid #c2decb; background: #eaf3ed; color: #174826;"></div>
+
                             <!-- Azioni Gestione Abbonamento -->
                             <div style="display: flex; gap: 14px; flex-wrap: wrap; border-top: 1px solid var(--ampelos-border-light); padding-top: 20px;">
-                                <button type="button" class="ampelos-btn ampelos-btn-outline" onclick="alert('Ricevuta fiscale scaricata in formato PDF.');">
+                                <a href="<?php echo esc_url($receipt_url); ?>" target="_blank" class="ampelos-btn ampelos-btn-outline">
                                     Scarica ultima ricevuta PDF
-                                </button>
-                                <button type="button" class="ampelos-btn ampelos-btn-outline" style="color: #9d3a3a; border-color: #d8aaaa;" onclick="if(confirm('Vuoi davvero annullare il rinnovo automatico? Manterrai l\'accesso fino alla scadenza del periodo pagato.')) alert('Rinnovo automatico disattivato con successo.');">
-                                    Disattiva rinnovo automatico
+                                </a>
+                                <button type="button" id="ampelos-btn-toggle-renew" data-active="<?php echo $auto_renew_active ? '1' : '0'; ?>" class="ampelos-btn ampelos-btn-outline" style="<?php echo $auto_renew_active ? 'color: #9d3a3a; border-color: #d8aaaa;' : ''; ?>">
+                                    <?php echo $auto_renew_active ? 'Disattiva rinnovo automatico' : 'Riattiva rinnovo automatico'; ?>
                                 </button>
                             </div>
                         </div>
@@ -268,20 +283,22 @@ $saved_posts = (array) get_user_meta($user_id, 'ampelos_saved_articles', true) ?
                                 Aggiorna le tue informazioni anagrafiche e la password di accesso.
                             </p>
 
-                            <form onsubmit="event.preventDefault(); alert('Profilo aggiornato con successo.');">
-                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                            <div id="ampelos-profile-feedback" style="display: none; padding: 12px 16px; border-radius: var(--radius-sm); margin-bottom: 18px; font-size: 13.5px; border: 1px solid #c2decb; background: #eaf3ed; color: #174826;"></div>
+
+                            <form id="ampelos-form-profile" method="post">
+                                <div class="ampelos-contact-form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
                                     <div class="ampelos-form-group">
-                                        <label>Nome Visualizzato</label>
-                                        <input type="text" class="ampelos-form-input" value="<?php echo esc_attr($current_user->display_name); ?>" required>
+                                        <label for="ampelos-profile-name">Nome Visualizzato</label>
+                                        <input type="text" id="ampelos-profile-name" name="display_name" class="ampelos-form-input" value="<?php echo esc_attr($current_user->display_name); ?>" required>
                                     </div>
                                     <div class="ampelos-form-group">
-                                        <label>Indirizzo Email</label>
-                                        <input type="email" class="ampelos-form-input" value="<?php echo esc_attr($current_user->user_email); ?>" required>
+                                        <label for="ampelos-profile-email">Indirizzo Email</label>
+                                        <input type="email" id="ampelos-profile-email" name="user_email" class="ampelos-form-input" value="<?php echo esc_attr($current_user->user_email); ?>" required>
                                     </div>
                                 </div>
                                 <div class="ampelos-form-group">
-                                    <label>Nuova Password (lascia vuoto per mantenere quella attuale)</label>
-                                    <input type="password" class="ampelos-form-input" placeholder="Nuova password sicura...">
+                                    <label for="ampelos-profile-pass">Nuova Password (almeno 8 caratteri; lascia vuoto per mantenere quella attuale)</label>
+                                    <input type="password" id="ampelos-profile-pass" name="new_password" class="ampelos-form-input" autocomplete="new-password" placeholder="Nuova password sicura...">
                                 </div>
                                 <div style="margin-top: 20px;">
                                     <button type="submit" class="ampelos-btn ampelos-btn-primary">Salva Modifiche Profilo</button>

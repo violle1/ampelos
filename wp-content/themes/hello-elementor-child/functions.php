@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly
 }
 
-define('AMPELOS_VERSION', '1.2.2');
+define('AMPELOS_VERSION', '1.2.3');
 define('AMPELOS_THEME_DIR', get_stylesheet_directory());
 define('AMPELOS_THEME_URI', get_stylesheet_directory_uri());
 
@@ -2064,6 +2064,323 @@ function ampelos_handle_elementor_admin_actions() {
         ), $redirect_base));
         exit;
     }
+
+    if ($action === 'export_newsletter_csv' && check_admin_referer('ampelos_export_nl_nonce')) {
+        ampelos_output_newsletter_csv();
+        exit;
+    }
+}
+
+/**
+ * 9.5 GESTIONE REALE NEWSLETTER, PROFILO, RINNOVO & RICEVUTA ABBONATI (DATABASE WP)
+ */
+
+// 9.5.1 Iscrizione Newsletter Footer (salvata in wp_options senza duplicati)
+add_action('wp_ajax_nopriv_ampelos_newsletter_subscribe', 'ampelos_handle_newsletter_subscribe');
+add_action('wp_ajax_ampelos_newsletter_subscribe', 'ampelos_handle_newsletter_subscribe');
+function ampelos_handle_newsletter_subscribe() {
+    check_ajax_referer('ampelos_security_nonce', 'security');
+
+    $email = isset($_POST['email']) ? sanitize_email(wp_unslash($_POST['email'])) : '';
+    if (!is_email($email)) {
+        wp_send_json_error(array('message' => __('Inserisci un indirizzo email valido.', 'hello-elementor-child-ampelos')));
+    }
+
+    $key         = strtolower($email);
+    $subscribers = get_option('ampelos_newsletter_subscribers', array());
+    if (!is_array($subscribers)) {
+        $subscribers = array();
+    }
+
+    $already = isset($subscribers[$key]);
+    $subscribers[$key] = array(
+        'email'         => $email,
+        'subscribed_at' => $already && !empty($subscribers[$key]['subscribed_at']) ? $subscribers[$key]['subscribed_at'] : current_time('mysql'),
+        'source'        => 'footer',
+        'status'        => 'active',
+    );
+    update_option('ampelos_newsletter_subscribers', $subscribers, false);
+
+    if ($already) {
+        wp_send_json_success(array('message' => __('Questo indirizzo risulta già iscritto alla Lettera del Giovedì.', 'hello-elementor-child-ampelos')));
+    }
+
+    wp_send_json_success(array('message' => __('Iscrizione confermata! Riceverai la prossima Lettera del Giovedì.', 'hello-elementor-child-ampelos')));
+}
+
+// 9.5.2 Preferenze Newsletter Area Personale (user_meta reali)
+add_action('wp_ajax_ampelos_save_newsletter_prefs', 'ampelos_handle_save_newsletter_prefs');
+function ampelos_handle_save_newsletter_prefs() {
+    check_ajax_referer('ampelos_security_nonce', 'security');
+    if (!is_user_logged_in()) {
+        wp_send_json_error(array('message' => __('Devi effettuare l\'accesso.', 'hello-elementor-child-ampelos')));
+    }
+
+    $user_id   = get_current_user_id();
+    $lettera   = !empty($_POST['nl_lettera']) ? '1' : '0';
+    $territori = !empty($_POST['nl_territori']) ? '1' : '0';
+    $volume    = !empty($_POST['nl_volume']) ? '1' : '0';
+
+    update_user_meta($user_id, 'ampelos_nl_lettera', $lettera);
+    update_user_meta($user_id, 'ampelos_nl_territori', $territori);
+    update_user_meta($user_id, 'ampelos_nl_volume', $volume);
+
+    wp_send_json_success(array('message' => __('Preferenze newsletter salvate correttamente nel tuo profilo.', 'hello-elementor-child-ampelos')));
+}
+
+// 9.5.3 Aggiornamento Profilo & Password Reale (Area Personale)
+add_action('wp_ajax_ampelos_update_profile', 'ampelos_handle_update_profile');
+function ampelos_handle_update_profile() {
+    check_ajax_referer('ampelos_security_nonce', 'security');
+    if (!is_user_logged_in()) {
+        wp_send_json_error(array('message' => __('Devi effettuare l\'accesso.', 'hello-elementor-child-ampelos')));
+    }
+
+    $user_id      = get_current_user_id();
+    $current_user = wp_get_current_user();
+    $display_name = isset($_POST['display_name']) ? sanitize_text_field(wp_unslash($_POST['display_name'])) : '';
+    $user_email   = isset($_POST['user_email']) ? sanitize_email(wp_unslash($_POST['user_email'])) : '';
+    $new_password = isset($_POST['new_password']) ? (string) wp_unslash($_POST['new_password']) : '';
+
+    if (empty($display_name)) {
+        wp_send_json_error(array('message' => __('Inserisci un nome visualizzato valido.', 'hello-elementor-child-ampelos')));
+    }
+    if (!is_email($user_email)) {
+        wp_send_json_error(array('message' => __('Inserisci un indirizzo email valido.', 'hello-elementor-child-ampelos')));
+    }
+
+    $existing_email_owner = email_exists($user_email);
+    if ($existing_email_owner && intval($existing_email_owner) !== intval($user_id)) {
+        wp_send_json_error(array('message' => __('Questo indirizzo email è già utilizzato da un altro account.', 'hello-elementor-child-ampelos')));
+    }
+
+    $update_data = array(
+        'ID'           => $user_id,
+        'display_name' => $display_name,
+        'user_email'   => $user_email,
+    );
+
+    $pass_changed = false;
+    if ($new_password !== '') {
+        if (strlen($new_password) < 8) {
+            wp_send_json_error(array('message' => __('La nuova password deve contenere almeno 8 caratteri.', 'hello-elementor-child-ampelos')));
+        }
+        $update_data['user_pass'] = $new_password;
+        $pass_changed = true;
+    }
+
+    $res = wp_update_user($update_data);
+    if (is_wp_error($res)) {
+        wp_send_json_error(array('message' => $res->get_error_message()));
+    }
+
+    // Se la password è cambiata, rinnova subito il cookie di sessione per evitare disconnessioni improvvise
+    if ($pass_changed) {
+        wp_set_current_user($user_id);
+        wp_set_auth_cookie($user_id, true, is_ssl());
+    }
+
+    wp_send_json_success(array(
+        'message'      => $pass_changed
+            ? __('Profilo e nuova password salvati con successo.', 'hello-elementor-child-ampelos')
+            : __('Dati del profilo aggiornati con successo.', 'hello-elementor-child-ampelos'),
+        'display_name' => $display_name,
+    ));
+}
+
+// 9.5.4 Gestione Rinnovo Automatico Abbonamento (salvato su user_meta)
+add_action('wp_ajax_ampelos_toggle_auto_renew', 'ampelos_handle_toggle_auto_renew');
+function ampelos_handle_toggle_auto_renew() {
+    check_ajax_referer('ampelos_security_nonce', 'security');
+    if (!is_user_logged_in()) {
+        wp_send_json_error(array('message' => __('Devi effettuare l\'accesso.', 'hello-elementor-child-ampelos')));
+    }
+
+    $user_id = get_current_user_id();
+    $current = get_user_meta($user_id, 'ampelos_auto_renew', true);
+    $is_on   = ($current !== 'paused');
+    $next    = $is_on ? 'paused' : 'active';
+
+    update_user_meta($user_id, 'ampelos_auto_renew', $next);
+
+    wp_send_json_success(array(
+        'status'  => $next,
+        'message' => ($next === 'paused')
+            ? __('Rinnovo automatico disattivato. Manterrai l\'accesso completo fino alla scadenza del periodo attivo.', 'hello-elementor-child-ampelos')
+            : __('Rinnovo automatico riattivato correttamente.', 'hello-elementor-child-ampelos'),
+    ));
+}
+
+// 9.5.5 Ricevuta Fiscale Stampabile / PDF per Abbonati
+add_action('template_redirect', 'ampelos_render_printable_receipt');
+function ampelos_render_printable_receipt() {
+    if (empty($_GET['ampelos_receipt']) || !is_user_logged_in()) {
+        return;
+    }
+    if (!isset($_GET['_wpnonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_GET['_wpnonce'])), 'ampelos_receipt_nonce')) {
+        wp_die(esc_html__('Link ricevuta non valido o scaduto.', 'hello-elementor-child-ampelos'));
+    }
+
+    $user     = wp_get_current_user();
+    $user_id  = $user->ID;
+    $sub_plan = get_user_meta($user_id, 'ampelos_subscription_plan', true) ?: 'annuale';
+    $started  = get_user_meta($user_id, 'ampelos_subscription_started', true) ?: current_time('mysql');
+
+    $plan_map = array(
+        'mensile'     => array('label' => 'Abbonamento Digitale Mensile', 'price' => '€ 9,00'),
+        'annuale'     => array('label' => 'Abbonamento Digitale Annuale', 'price' => '€ 89,00'),
+        'sostenitore' => array('label' => 'Abbonamento Sostenitore + Volume 2027', 'price' => '€ 160,00'),
+    );
+    $p = isset($plan_map[$sub_plan]) ? $plan_map[$sub_plan] : $plan_map['annuale'];
+    $receipt_no = 'AMP-' . date('Y') . '-' . str_pad($user_id, 5, '0', STR_PAD_LEFT);
+
+    nocache_headers();
+    header('Content-Type: text/html; charset=UTF-8');
+    ?>
+    <!DOCTYPE html>
+    <html lang="it">
+    <head>
+        <meta charset="UTF-8">
+        <title>Ricevuta <?php echo esc_html($receipt_no); ?> – Ampelos</title>
+        <style>
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1d211e; background: #f6f4ef; margin: 0; padding: 32px 16px; }
+            .receipt { max-width: 720px; margin: 0 auto; background: #fff; border: 1px solid #d9dfd9; border-radius: 10px; padding: 40px; }
+            .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #1a3325; padding-bottom: 20px; margin-bottom: 28px; }
+            h1 { font-family: Georgia, serif; color: #1a3325; margin: 0 0 6px; font-size: 28px; }
+            .muted { color: #5f6b64; font-size: 13px; line-height: 1.6; }
+            table { width: 100%; border-collapse: collapse; margin: 24px 0; }
+            th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid #e6eae7; font-size: 14px; }
+            th { color: #587563; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+            .total { font-size: 18px; font-weight: 700; color: #1a3325; }
+            .actions { margin-top: 28px; display: flex; gap: 12px; }
+            .btn { background: #1a3325; color: #fff; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: 600; text-decoration: none; font-size: 14px; }
+            .btn-out { background: #fff; color: #1a3325; border: 1px solid #1a3325; }
+            @media print { body { background: #fff; padding: 0; } .receipt { border: none; padding: 0; } .actions { display: none; } }
+        </style>
+    </head>
+    <body>
+        <div class="receipt">
+            <div class="top">
+                <div>
+                    <h1>ἄμπελος • AMPELOS</h1>
+                    <div class="muted">
+                        Ampelos Edizioni S.r.l.<br>
+                        Via della Vigna Antica 14, 00186 Roma<br>
+                        P.IVA / C.F. 09849120584 • abbonamenti@ampelos.it
+                    </div>
+                </div>
+                <div style="text-align: right;">
+                    <div style="font-weight: 700; color: #1a3325;">RICEVUTA ABBONAMENTO</div>
+                    <div class="muted">
+                        N. <strong><?php echo esc_html($receipt_no); ?></strong><br>
+                        Data: <?php echo esc_html(date_i18n('d/m/Y', strtotime($started))); ?>
+                    </div>
+                </div>
+            </div>
+
+            <div style="margin-bottom: 24px;">
+                <div style="font-size: 12px; text-transform: uppercase; color: #587563; font-weight: 700; margin-bottom: 4px;">Intestata a</div>
+                <strong><?php echo esc_html($user->display_name); ?></strong><br>
+                <span class="muted"><?php echo esc_html($user->user_email); ?> • ID Membro #AMP-<?php echo esc_html(str_pad($user_id, 5, '0', STR_PAD_LEFT)); ?></span>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Descrizione</th>
+                        <th>Stato</th>
+                        <th style="text-align: right;">Importo</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><?php echo esc_html($p['label']); ?></td>
+                        <td>Attivo</td>
+                        <td style="text-align: right;"><?php echo esc_html($p['price']); ?></td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="total">Totale corrisposto (IVA assolta dall'editore)</td>
+                        <td style="text-align: right;" class="total"><?php echo esc_html($p['price']); ?></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <p class="muted">Documento riepilogativo generato dall'Area Personale di Ampelos. Puoi salvarlo come PDF utilizzando la funzione di stampa del browser.</p>
+
+            <div class="actions">
+                <button type="button" class="btn" onclick="window.print()">Stampa / Salva come PDF</button>
+                <a href="<?php echo esc_url(home_url('/area-personale/')); ?>" class="btn btn-out">Torna all'Area Personale</a>
+            </div>
+        </div>
+    </body>
+    </html>
+    <?php
+    exit;
+}
+
+// 9.5.6 Raccolta ed Esportazione CSV di tutti gli iscritti Newsletter
+function ampelos_get_all_newsletter_rows() {
+    $rows = array();
+
+    // 1. Iscritti dal modulo Footer
+    $footer_subs = get_option('ampelos_newsletter_subscribers', array());
+    if (is_array($footer_subs)) {
+        foreach ($footer_subs as $entry) {
+            if (empty($entry['email'])) continue;
+            $key = strtolower($entry['email']);
+            $rows[$key] = array(
+                'email'        => $entry['email'],
+                'nome'         => '',
+                'origine'      => !empty($entry['source']) ? $entry['source'] : 'footer',
+                'lettera'      => 'SI',
+                'territori'    => 'SI',
+                'volume'       => 'SI',
+                'data'         => !empty($entry['subscribed_at']) ? $entry['subscribed_at'] : '',
+            );
+        }
+    }
+
+    // 2. Utenti registrati/abbonati con preferenze newsletter attive
+    $users = get_users(array('fields' => array('ID', 'user_email', 'display_name', 'user_registered')));
+    foreach ($users as $u) {
+        $l = get_user_meta($u->ID, 'ampelos_nl_lettera', true);
+        $t = get_user_meta($u->ID, 'ampelos_nl_territori', true);
+        $v = get_user_meta($u->ID, 'ampelos_nl_volume', true);
+        $l_on = ($l === '' || $l === '1');
+        $t_on = ($t === '' || $t === '1');
+        $v_on = ($v === '' || $v === '1');
+
+        if ($l_on || $t_on || $v_on) {
+            $key = strtolower($u->user_email);
+            $rows[$key] = array(
+                'email'     => $u->user_email,
+                'nome'      => $u->display_name,
+                'origine'   => 'account_utente',
+                'lettera'   => $l_on ? 'SI' : 'NO',
+                'territori' => $t_on ? 'SI' : 'NO',
+                'volume'    => $v_on ? 'SI' : 'NO',
+                'data'      => $u->user_registered,
+            );
+        }
+    }
+
+    return array_values($rows);
+}
+
+function ampelos_output_newsletter_csv() {
+    $rows = ampelos_get_all_newsletter_rows();
+    nocache_headers();
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="ampelos-newsletter-iscritti-' . date('Y-m-d') . '.csv"');
+
+    $out = fopen('php://output', 'w');
+    // UTF-8 BOM per apertura corretta in Excel
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, array('Email', 'Nome', 'Origine', 'Lettera Giovedi', 'Note Territori', 'Aggiornamenti Volume', 'Data Iscrizione'), ';');
+    foreach ($rows as $r) {
+        fputcsv($out, array($r['email'], $r['nome'], $r['origine'], $r['lettera'], $r['territori'], $r['volume'], $r['data']), ';');
+    }
+    fclose($out);
 }
 
 /**
@@ -2650,6 +2967,32 @@ function ampelos_render_coming_soon_admin_page() {
             <p style="color: #646970; font-size: 12.5px; margin: 0;">
                 💡 <strong>Suggerimento:</strong> Per modificare visivamente la Landing Pubblica (mostrata ai visitatori non abbonati), apri con Elementor la pagina <strong>Landing Pubblica (Non Abbonati)</strong> (slug: <code>landing-pubblica</code>).
             </p>
+        </div>
+
+        <!-- SEZIONE NEWSLETTER & EXPORT CSV ISCRITTI -->
+        <?php
+        $nl_rows       = function_exists('ampelos_get_all_newsletter_rows') ? ampelos_get_all_newsletter_rows() : array();
+        $nl_footer_raw = get_option('ampelos_newsletter_subscribers', array());
+        $nl_footer_cnt = is_array($nl_footer_raw) ? count($nl_footer_raw) : 0;
+        $nl_export_url = wp_nonce_url(admin_url('admin.php?page=ampelos-stato-sito&ampelos_action=export_newsletter_csv'), 'ampelos_export_nl_nonce');
+        ?>
+        <div style="margin-top: 28px; background: #ffffff; padding: 28px 32px; border-radius: 8px; border: 1px solid #c3c4c7; box-shadow: 0 2px 6px rgba(0,0,0,0.04);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;">
+                <div>
+                    <h2 style="font-size: 19px; color: #1a3325; margin-top: 0; margin-bottom: 6px;">
+                        ✉️ Iscritti Newsletter &amp; Preferenze Membri
+                    </h2>
+                    <p style="color: #646970; font-size: 13.5px; margin: 0;">
+                        Contatti attivi totali: <strong><?php echo intval(count($nl_rows)); ?></strong>
+                        (di cui <strong><?php echo intval($nl_footer_cnt); ?></strong> dal modulo nel Footer e gli altri dagli account membri). Esporta l'elenco in CSV pronto per Brevo, MailerLite o Mailchimp.
+                    </p>
+                </div>
+                <div>
+                    <a href="<?php echo esc_url($nl_export_url); ?>" class="button button-primary button-large" style="background: #1a3325; border-color: #1a3325;">
+                        ⬇️ Esporta Iscritti CSV
+                    </a>
+                </div>
+            </div>
         </div>
     </div>
     <?php

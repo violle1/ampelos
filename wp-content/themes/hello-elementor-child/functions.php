@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly
 }
 
-define('AMPELOS_VERSION', '1.2.4');
+define('AMPELOS_VERSION', '1.2.5');
 define('AMPELOS_THEME_DIR', get_stylesheet_directory());
 define('AMPELOS_THEME_URI', get_stylesheet_directory_uri());
 
@@ -931,14 +931,6 @@ function ampelos_filter_content_for_subscription($content) {
 add_filter('template_include', 'ampelos_custom_front_page_template');
 function ampelos_custom_front_page_template($template) {
     if (is_front_page() && !ampelos_is_user_subscribed()) {
-        // Se la pagina "landing-pubblica" è costruita con Elementor, lascia gestire tutto a front-page.php
-        $public_landing = get_page_by_path('landing-pubblica');
-        if ($public_landing && function_exists('ampelos_should_render_elementor') && ampelos_should_render_elementor($public_landing->ID)) {
-            $front_tpl = locate_template('front-page.php');
-            if ($front_tpl) {
-                return $front_tpl;
-            }
-        }
         $landing_template = locate_template(array('templates/landing-page.php', 'front-page-landing.php'));
         if ($landing_template) {
             return $landing_template;
@@ -1972,8 +1964,9 @@ function ampelos_import_elementor_templates($apply_to_pages = false) {
             $imported++;
         }
 
-        // 2. Opzionale: applica direttamente il template alla pagina WordPress corrispondente
-        if ($apply_to_pages) {
+        // 2. Opzionale: applica direttamente il template alle pagine editoriali WordPress
+        // (esclude Home e Landing Pubblica per preservare intatta la grafica originale della Homepage)
+        if ($apply_to_pages && !in_array($info['slug'], array('home', 'landing-pubblica'), true)) {
             $page_id = 0;
             if ($info['slug'] === 'home') {
                 $front_id = intval(get_option('page_on_front'));

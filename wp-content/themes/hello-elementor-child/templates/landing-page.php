@@ -8,7 +8,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-if (function_exists('ampelos_should_render_elementor') && ampelos_should_render_elementor()) {
+// Se siamo su una pagina secondaria modificata con Elementor (ma NON sulla Home pubblica), consenti Elementor
+if (!is_front_page() && function_exists('ampelos_should_render_elementor') && ampelos_should_render_elementor()) {
     ampelos_render_elementor_page();
     return;
 }

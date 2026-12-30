@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly
 }
 
-define('AMPELOS_VERSION', '1.2.3');
+define('AMPELOS_VERSION', '1.2.4');
 define('AMPELOS_THEME_DIR', get_stylesheet_directory());
 define('AMPELOS_THEME_URI', get_stylesheet_directory_uri());
 
@@ -39,6 +39,7 @@ function ampelos_enqueue_theme_assets() {
         'nonce'         => wp_create_nonce('ampelos_security_nonce'),
         'isLoggedIn'    => is_user_logged_in(),
         'isSubscribed'  => $is_subscribed,
+        'stripeEnabled' => function_exists('ampelos_is_stripe_ready') ? ampelos_is_stripe_ready() : false,
         'userId'        => $current_user_id,
         'homeUrl'       => home_url('/'),
         'strings'       => array(
@@ -929,12 +930,18 @@ function ampelos_filter_content_for_subscription($content) {
  */
 add_filter('template_include', 'ampelos_custom_front_page_template');
 function ampelos_custom_front_page_template($template) {
-    if (is_front_page()) {
-        if (!ampelos_is_user_subscribed()) {
-            $landing_template = locate_template(array('templates/landing-page.php', 'front-page-landing.php'));
-            if ($landing_template) {
-                return $landing_template;
+    if (is_front_page() && !ampelos_is_user_subscribed()) {
+        // Se la pagina "landing-pubblica" è costruita con Elementor, lascia gestire tutto a front-page.php
+        $public_landing = get_page_by_path('landing-pubblica');
+        if ($public_landing && function_exists('ampelos_should_render_elementor') && ampelos_should_render_elementor($public_landing->ID)) {
+            $front_tpl = locate_template('front-page.php');
+            if ($front_tpl) {
+                return $front_tpl;
             }
+        }
+        $landing_template = locate_template(array('templates/landing-page.php', 'front-page-landing.php'));
+        if ($landing_template) {
+            return $landing_template;
         }
     }
     return $template;
@@ -997,7 +1004,32 @@ function ampelos_handle_ajax_register() {
         wp_send_json_error(array('message' => $user_id->get_error_message()));
     }
 
-    // Assegna dati utente e ruolo Abbonato
+    // Se Stripe è attivo e configurato: crea utente in attesa pagamento e reindirizza a Stripe Checkout
+    if (function_exists('ampelos_is_stripe_ready') && ampelos_is_stripe_ready()) {
+        wp_update_user(array(
+            'ID'           => $user_id,
+            'display_name' => $name,
+            'first_name'   => $name,
+            'role'         => 'subscriber',
+        ));
+        update_user_meta($user_id, 'ampelos_subscription_status', 'pending');
+        update_user_meta($user_id, 'ampelos_subscription_plan', $plan);
+
+        wp_set_current_user($user_id);
+        wp_set_auth_cookie($user_id, true, is_ssl());
+
+        $session = ampelos_stripe_create_checkout_session($user_id, $plan);
+        if (is_wp_error($session)) {
+            wp_send_json_error(array('message' => $session->get_error_message()));
+        }
+
+        wp_send_json_success(array(
+            'message'  => __('Account creato! Reindirizzamento al pagamento sicuro Stripe...', 'hello-elementor-child-ampelos'),
+            'redirect' => $session['url'],
+        ));
+    }
+
+    // Modalità dimostrativa (Stripe non ancora attivo): attiva subito il ruolo Abbonato
     wp_update_user(array(
         'ID'           => $user_id,
         'display_name' => $name,
@@ -1011,7 +1043,7 @@ function ampelos_handle_ajax_register() {
 
     // Login automatico
     wp_set_current_user($user_id);
-    wp_set_auth_cookie($user_id);
+    wp_set_auth_cookie($user_id, true, is_ssl());
 
     wp_send_json_success(array(
         'message'  => __('Abbonamento attivato con successo! Benvenuto in Ampelos.', 'hello-elementor-child-ampelos'),
@@ -2384,6 +2416,330 @@ function ampelos_output_newsletter_csv() {
 }
 
 /**
+ * 9.6 INTEGRAZIONE NATIVA STRIPE (CHECKOUT, CUSTOMER PORTAL & WEBHOOK SICURO)
+ * Zero plugin esterni: utilizza la WordPress HTTP API su https://api.stripe.com/v1/
+ */
+function ampelos_is_stripe_ready() {
+    $enabled = (bool) get_option('ampelos_stripe_enabled', 0);
+    $secret  = trim((string) get_option('ampelos_stripe_secret_key', ''));
+    return ($enabled && strpos($secret, 'sk_') === 0);
+}
+
+function ampelos_stripe_get_price_id($plan) {
+    $plan = sanitize_key($plan);
+    $map  = array(
+        'mensile'     => trim((string) get_option('ampelos_stripe_price_mensile', '')),
+        'annuale'     => trim((string) get_option('ampelos_stripe_price_annuale', '')),
+        'sostenitore' => trim((string) get_option('ampelos_stripe_price_sostenitore', '')),
+    );
+    return isset($map[$plan]) ? $map[$plan] : '';
+}
+
+function ampelos_stripe_api_request($endpoint, $method = 'POST', $body = array()) {
+    $secret = trim((string) get_option('ampelos_stripe_secret_key', ''));
+    if (empty($secret)) {
+        return new WP_Error('stripe_no_key', __('Chiave segreta Stripe non configurata.', 'hello-elementor-child-ampelos'));
+    }
+
+    $args = array(
+        'method'  => $method,
+        'timeout' => 25,
+        'headers' => array(
+            'Authorization' => 'Bearer ' . $secret,
+            'Stripe-Version'=> '2024-06-20',
+        ),
+    );
+    if ($method === 'POST' && !empty($body)) {
+        $args['body'] = $body;
+    }
+
+    $response = wp_remote_request('https://api.stripe.com/v1/' . ltrim($endpoint, '/'), $args);
+    if (is_wp_error($response)) {
+        return $response;
+    }
+
+    $code = wp_remote_retrieve_response_code($response);
+    $data = json_decode(wp_remote_retrieve_body($response), true);
+    if ($code < 200 || $code >= 300 || !is_array($data)) {
+        $err_msg = isset($data['error']['message']) ? $data['error']['message'] : ('Errore Stripe HTTP ' . $code);
+        return new WP_Error('stripe_api_error', $err_msg);
+    }
+
+    return $data;
+}
+
+function ampelos_stripe_create_checkout_session($user_id, $plan) {
+    $user = get_userdata($user_id);
+    if (!$user) {
+        return new WP_Error('invalid_user', __('Utente non valido.', 'hello-elementor-child-ampelos'));
+    }
+
+    $price_id = ampelos_stripe_get_price_id($plan);
+    if (empty($price_id)) {
+        return new WP_Error('missing_price', sprintf(__('Price ID Stripe non configurato per il piano "%s". Inseriscilo in Stato Sito → Stripe.', 'hello-elementor-child-ampelos'), $plan));
+    }
+
+    $params = array(
+        'mode'                                 => 'subscription',
+        'line_items[0][price]'                 => $price_id,
+        'line_items[0][quantity]'              => 1,
+        'client_reference_id'                  => (string) $user_id,
+        'allow_promotion_codes'                => 'true',
+        'billing_address_collection'           => 'required',
+        'locale'                               => 'it',
+        'metadata[wp_user_id]'                 => (string) $user_id,
+        'metadata[ampelos_plan]'               => $plan,
+        'subscription_data[metadata][wp_user_id]'   => (string) $user_id,
+        'subscription_data[metadata][ampelos_plan]' => $plan,
+        'success_url'                          => add_query_arg(array(
+            'ampelos_checkout' => 'success',
+            'session_id'       => '{CHECKOUT_SESSION_ID}',
+        ), home_url('/area-personale/')),
+        'cancel_url'                           => add_query_arg('ampelos_checkout', 'cancelled', home_url('/abbonati/')),
+    );
+
+    $existing_customer = get_user_meta($user_id, 'ampelos_stripe_customer_id', true);
+    if (!empty($existing_customer)) {
+        $params['customer'] = $existing_customer;
+    } else {
+        $params['customer_email'] = $user->user_email;
+    }
+
+    // Per il piano Sostenitore (include Volume cartaceo 2027), richiedi anche indirizzo di spedizione
+    if ($plan === 'sostenitore') {
+        $countries = array('IT', 'CH', 'FR', 'DE', 'AT', 'ES', 'GB', 'BE', 'NL', 'US');
+        foreach ($countries as $idx => $cc) {
+            $params["shipping_address_collection[allowed_countries][$idx]"] = $cc;
+        }
+    }
+
+    return ampelos_stripe_api_request('checkout/sessions', 'POST', $params);
+}
+
+function ampelos_activate_user_subscription($user_id, $plan, $customer_id = '', $subscription_id = '', $period_end = 0) {
+    $user = get_userdata($user_id);
+    if (!$user) {
+        return;
+    }
+    if (!in_array('administrator', (array) $user->roles, true) && !in_array('editor', (array) $user->roles, true)) {
+        $user->set_role('abbonato_ampelos');
+    }
+    update_user_meta($user_id, 'ampelos_subscription_status', 'active');
+    if (!empty($plan)) {
+        update_user_meta($user_id, 'ampelos_subscription_plan', sanitize_key($plan));
+    }
+    if (!get_user_meta($user_id, 'ampelos_subscription_started', true)) {
+        update_user_meta($user_id, 'ampelos_subscription_started', current_time('mysql'));
+    }
+    update_user_meta($user_id, 'ampelos_auto_renew', 'active');
+    if (!empty($customer_id)) {
+        update_user_meta($user_id, 'ampelos_stripe_customer_id', sanitize_text_field($customer_id));
+    }
+    if (!empty($subscription_id)) {
+        update_user_meta($user_id, 'ampelos_stripe_subscription_id', sanitize_text_field($subscription_id));
+    }
+    if ($period_end > 0) {
+        update_user_meta($user_id, 'ampelos_subscription_end', intval($period_end));
+    }
+}
+
+// AJAX: Utente già loggato avvia Stripe Checkout per un piano
+add_action('wp_ajax_ampelos_stripe_checkout', 'ampelos_handle_ajax_stripe_checkout');
+function ampelos_handle_ajax_stripe_checkout() {
+    check_ajax_referer('ampelos_security_nonce', 'security');
+    if (!is_user_logged_in()) {
+        wp_send_json_error(array('message' => __('Accedi per sottoscrivere un piano.', 'hello-elementor-child-ampelos')));
+    }
+    if (!ampelos_is_stripe_ready()) {
+        wp_send_json_error(array('message' => __('I pagamenti Stripe non sono ancora attivati.', 'hello-elementor-child-ampelos')));
+    }
+
+    $plan    = isset($_POST['plan']) ? sanitize_key($_POST['plan']) : 'annuale';
+    $session = ampelos_stripe_create_checkout_session(get_current_user_id(), $plan);
+    if (is_wp_error($session)) {
+        wp_send_json_error(array('message' => $session->get_error_message()));
+    }
+
+    wp_send_json_success(array('url' => $session['url']));
+}
+
+// AJAX: Apre il Portale Clienti Stripe (fatture, carte, disdetta/upgrade)
+add_action('wp_ajax_ampelos_stripe_portal', 'ampelos_handle_ajax_stripe_portal');
+function ampelos_handle_ajax_stripe_portal() {
+    check_ajax_referer('ampelos_security_nonce', 'security');
+    if (!is_user_logged_in() || !ampelos_is_stripe_ready()) {
+        wp_send_json_error(array('message' => __('Portale Stripe non disponibile.', 'hello-elementor-child-ampelos')));
+    }
+
+    $customer_id = get_user_meta(get_current_user_id(), 'ampelos_stripe_customer_id', true);
+    if (empty($customer_id)) {
+        wp_send_json_error(array('message' => __('Nessun profilo di fatturazione Stripe collegato a questo account.', 'hello-elementor-child-ampelos')));
+    }
+
+    $portal = ampelos_stripe_api_request('billing_portal/sessions', 'POST', array(
+        'customer'   => $customer_id,
+        'return_url' => home_url('/area-personale/'),
+    ));
+    if (is_wp_error($portal)) {
+        wp_send_json_error(array('message' => $portal->get_error_message()));
+    }
+
+    wp_send_json_success(array('url' => $portal['url']));
+}
+
+// Verifica immediata al rientro da Stripe Checkout (?ampelos_checkout=success&session_id=cs_...)
+add_action('template_redirect', 'ampelos_verify_stripe_checkout_return');
+function ampelos_verify_stripe_checkout_return() {
+    if (empty($_GET['ampelos_checkout']) || $_GET['ampelos_checkout'] !== 'success' || empty($_GET['session_id'])) {
+        return;
+    }
+    if (!ampelos_is_stripe_ready()) {
+        return;
+    }
+
+    $session_id = sanitize_text_field(wp_unslash($_GET['session_id']));
+    if (strpos($session_id, 'cs_') !== 0) {
+        return;
+    }
+
+    $session = ampelos_stripe_api_request('checkout/sessions/' . rawurlencode($session_id) . '?expand[]=subscription', 'GET');
+    if (is_wp_error($session)) {
+        return;
+    }
+
+    $paid = (!empty($session['payment_status']) && $session['payment_status'] === 'paid') || (!empty($session['status']) && $session['status'] === 'complete');
+    if (!$paid) {
+        return;
+    }
+
+    $user_id = !empty($session['metadata']['wp_user_id']) ? intval($session['metadata']['wp_user_id']) : intval($session['client_reference_id'] ?? 0);
+    if (!$user_id && is_user_logged_in()) {
+        $user_id = get_current_user_id();
+    }
+    if (!$user_id) {
+        return;
+    }
+
+    $plan       = !empty($session['metadata']['ampelos_plan']) ? sanitize_key($session['metadata']['ampelos_plan']) : 'annuale';
+    $cust_id    = is_string($session['customer'] ?? null) ? $session['customer'] : '';
+    $sub_obj    = is_array($session['subscription'] ?? null) ? $session['subscription'] : array();
+    $sub_id     = !empty($sub_obj['id']) ? $sub_obj['id'] : (is_string($session['subscription'] ?? null) ? $session['subscription'] : '');
+    $period_end = !empty($sub_obj['current_period_end']) ? intval($sub_obj['current_period_end']) : 0;
+
+    ampelos_activate_user_subscription($user_id, $plan, $cust_id, $sub_id, $period_end);
+}
+
+// Endpoint Webhook REST API: POST /wp-json/ampelos/v1/stripe-webhook
+add_action('rest_api_init', 'ampelos_register_stripe_webhook_route');
+function ampelos_register_stripe_webhook_route() {
+    register_rest_route('ampelos/v1', '/stripe-webhook', array(
+        'methods'             => 'POST',
+        'callback'            => 'ampelos_handle_stripe_webhook',
+        'permission_callback' => '__return_true',
+    ));
+}
+
+function ampelos_verify_stripe_signature($payload, $sig_header, $secret) {
+    if (empty($sig_header) || empty($secret)) {
+        return false;
+    }
+    $timestamp  = '';
+    $signatures = array();
+    foreach (explode(',', $sig_header) as $part) {
+        $kv = explode('=', trim($part), 2);
+        if (count($kv) === 2) {
+            if ($kv[0] === 't') {
+                $timestamp = $kv[1];
+            } elseif ($kv[0] === 'v1') {
+                $signatures[] = $kv[1];
+            }
+        }
+    }
+    if (empty($timestamp) || empty($signatures)) {
+        return false;
+    }
+    // Tolleranza anti-replay: 5 minuti
+    if (abs(time() - intval($timestamp)) > 300) {
+        return false;
+    }
+    $expected = hash_hmac('sha256', $timestamp . '.' . $payload, $secret);
+    foreach ($signatures as $sig) {
+        if (hash_equals($expected, $sig)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function ampelos_find_user_by_stripe_customer($customer_id) {
+    if (empty($customer_id)) {
+        return 0;
+    }
+    $users = get_users(array(
+        'meta_key'   => 'ampelos_stripe_customer_id',
+        'meta_value' => sanitize_text_field($customer_id),
+        'number'     => 1,
+        'fields'     => 'ID',
+    ));
+    return !empty($users) ? intval($users[0]) : 0;
+}
+
+function ampelos_handle_stripe_webhook(WP_REST_Request $request) {
+    $payload    = $request->get_body();
+    $sig_header = $request->get_header('stripe-signature');
+    $secret     = trim((string) get_option('ampelos_stripe_webhook_secret', ''));
+
+    if (!ampelos_verify_stripe_signature($payload, $sig_header, $secret)) {
+        return new WP_REST_Response(array('error' => 'Firma Webhook non valida'), 400);
+    }
+
+    $event = json_decode($payload, true);
+    if (!is_array($event) || empty($event['type']) || empty($event['data']['object'])) {
+        return new WP_REST_Response(array('error' => 'Payload non valido'), 400);
+    }
+
+    $type = $event['type'];
+    $obj  = $event['data']['object'];
+
+    if ($type === 'checkout.session.completed') {
+        $user_id = !empty($obj['metadata']['wp_user_id']) ? intval($obj['metadata']['wp_user_id']) : intval($obj['client_reference_id'] ?? 0);
+        if ($user_id) {
+            $plan = !empty($obj['metadata']['ampelos_plan']) ? sanitize_key($obj['metadata']['ampelos_plan']) : 'annuale';
+            ampelos_activate_user_subscription($user_id, $plan, $obj['customer'] ?? '', $obj['subscription'] ?? '', 0);
+        }
+    } elseif ($type === 'customer.subscription.updated') {
+        $user_id = !empty($obj['metadata']['wp_user_id']) ? intval($obj['metadata']['wp_user_id']) : ampelos_find_user_by_stripe_customer($obj['customer'] ?? '');
+        if ($user_id) {
+            $st = $obj['status'] ?? '';
+            if (in_array($st, array('active', 'trialing'), true)) {
+                $plan = !empty($obj['metadata']['ampelos_plan']) ? sanitize_key($obj['metadata']['ampelos_plan']) : '';
+                ampelos_activate_user_subscription($user_id, $plan, $obj['customer'] ?? '', $obj['id'] ?? '', intval($obj['current_period_end'] ?? 0));
+                update_user_meta($user_id, 'ampelos_auto_renew', !empty($obj['cancel_at_period_end']) ? 'paused' : 'active');
+            } else {
+                update_user_meta($user_id, 'ampelos_subscription_status', sanitize_key($st ?: 'inactive'));
+            }
+        }
+    } elseif ($type === 'customer.subscription.deleted') {
+        $user_id = !empty($obj['metadata']['wp_user_id']) ? intval($obj['metadata']['wp_user_id']) : ampelos_find_user_by_stripe_customer($obj['customer'] ?? '');
+        if ($user_id) {
+            update_user_meta($user_id, 'ampelos_subscription_status', 'cancelled');
+            update_user_meta($user_id, 'ampelos_auto_renew', 'paused');
+            $u = get_userdata($user_id);
+            if ($u && in_array('abbonato_ampelos', (array) $u->roles, true)) {
+                $u->set_role('subscriber');
+            }
+        }
+    } elseif ($type === 'invoice.payment_failed') {
+        $user_id = ampelos_find_user_by_stripe_customer($obj['customer'] ?? '');
+        if ($user_id) {
+            update_user_meta($user_id, 'ampelos_subscription_status', 'past_due');
+        }
+    }
+
+    return new WP_REST_Response(array('received' => true), 200);
+}
+
+/**
  * 10. SETUP AUTOMATICO E POPOLAMENTO CONTENUTI DEMO (INTEGRALE)
  * Popola tassonomie, articoli demo, profili autori e pagine di servizio
  */
@@ -2803,6 +3159,38 @@ function ampelos_render_coming_soon_admin_page() {
         echo '<div class="notice notice-success is-dismissible"><p><strong>' . esc_html__('Impostazioni aggiornate con successo!', 'hello-elementor-child-ampelos') . '</strong></p></div>';
     }
 
+    // Salvataggio impostazioni Stripe
+    if (isset($_POST['ampelos_save_stripe']) && check_admin_referer('ampelos_stripe_action', 'ampelos_stripe_nonce')) {
+        update_option('ampelos_stripe_enabled', isset($_POST['ampelos_stripe_enabled']) ? 1 : 0);
+
+        $new_secret = isset($_POST['ampelos_stripe_secret_key']) ? trim(sanitize_text_field(wp_unslash($_POST['ampelos_stripe_secret_key']))) : '';
+        if ($new_secret !== '') {
+            update_option('ampelos_stripe_secret_key', $new_secret, false);
+        }
+        $new_whsec = isset($_POST['ampelos_stripe_webhook_secret']) ? trim(sanitize_text_field(wp_unslash($_POST['ampelos_stripe_webhook_secret']))) : '';
+        if ($new_whsec !== '') {
+            update_option('ampelos_stripe_webhook_secret', $new_whsec, false);
+        }
+
+        update_option('ampelos_stripe_price_mensile', isset($_POST['ampelos_stripe_price_mensile']) ? trim(sanitize_text_field(wp_unslash($_POST['ampelos_stripe_price_mensile']))) : '');
+        update_option('ampelos_stripe_price_annuale', isset($_POST['ampelos_stripe_price_annuale']) ? trim(sanitize_text_field(wp_unslash($_POST['ampelos_stripe_price_annuale']))) : '');
+        update_option('ampelos_stripe_price_sostenitore', isset($_POST['ampelos_stripe_price_sostenitore']) ? trim(sanitize_text_field(wp_unslash($_POST['ampelos_stripe_price_sostenitore']))) : '');
+
+        echo '<div class="notice notice-success is-dismissible" style="border-left-color: #1a3325;"><p><strong>✓ Impostazioni Stripe salvate con successo!</strong></p></div>';
+    }
+
+    // Test connessione API Stripe
+    if (isset($_POST['ampelos_test_stripe']) && check_admin_referer('ampelos_stripe_action', 'ampelos_stripe_nonce')) {
+        $test = ampelos_stripe_api_request('account', 'GET');
+        if (is_wp_error($test)) {
+            echo '<div class="notice notice-error is-dismissible"><p><strong>✕ Connessione Stripe fallita:</strong> ' . esc_html($test->get_error_message()) . '</p></div>';
+        } else {
+            $acc_label = !empty($test['settings']['dashboard']['display_name']) ? $test['settings']['dashboard']['display_name'] : ($test['id'] ?? 'Account Stripe');
+            $mode_label = (strpos((string) get_option('ampelos_stripe_secret_key', ''), 'sk_live_') === 0) ? 'PRODUZIONE (Live)' : 'TEST (Sandbox)';
+            echo '<div class="notice notice-success is-dismissible" style="border-left-color: #1a3325;"><p><strong>✓ Connessione Stripe riuscita!</strong> Account: <code>' . esc_html($acc_label) . '</code> • Modalità: <strong>' . esc_html($mode_label) . '</strong>.</p></div>';
+        }
+    }
+
     $is_active = (bool) get_option('ampelos_coming_soon_active', 1);
     $title = get_option('ampelos_cs_title', 'La cultura del vino, nei tempi lenti del pensiero.');
     $subtitle = get_option('ampelos_cs_subtitle', 'Ampelos è una rivista trimestrale indipendente di cultura del vino, geografie e pensiero critico. Stiamo allestendo la piattaforma editoriale e l\'accesso per gli abbonati.');
@@ -2993,6 +3381,87 @@ function ampelos_render_coming_soon_admin_page() {
                     </a>
                 </div>
             </div>
+        </div>
+
+        <!-- SEZIONE PAGAMENTI STRIPE -->
+        <?php
+        $stripe_enabled = (bool) get_option('ampelos_stripe_enabled', 0);
+        $has_secret     = !empty(get_option('ampelos_stripe_secret_key', ''));
+        $has_whsec      = !empty(get_option('ampelos_stripe_webhook_secret', ''));
+        $price_m        = (string) get_option('ampelos_stripe_price_mensile', '');
+        $price_a        = (string) get_option('ampelos_stripe_price_annuale', '');
+        $price_s        = (string) get_option('ampelos_stripe_price_sostenitore', '');
+        $webhook_url    = rest_url('ampelos/v1/stripe-webhook');
+        $stripe_ready   = function_exists('ampelos_is_stripe_ready') && ampelos_is_stripe_ready();
+        ?>
+        <div style="margin-top: 28px; background: #ffffff; padding: 28px 32px; border-radius: 8px; border: 1px solid #c3c4c7; box-shadow: 0 2px 6px rgba(0,0,0,0.04);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px;">
+                <h2 style="font-size: 19px; color: #1a3325; margin: 0;">
+                    💳 Pagamenti &amp; Abbonamenti Stripe (Nativo)
+                </h2>
+                <span style="padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: <?php echo $stripe_ready ? '#e2f0e6' : '#f0f0f1'; ?>; color: <?php echo $stripe_ready ? '#1e6939' : '#50575e'; ?>;">
+                    <?php echo $stripe_ready ? '● Stripe Attivo' : '○ Modalità Demo (senza addebito)'; ?>
+                </span>
+            </div>
+            <p style="color: #646970; font-size: 13.5px; line-height: 1.6; margin-bottom: 18px;">
+                Finché lo switch è disattivato, la registrazione funziona in <strong>modalità dimostrativa</strong>. Quando inserisci le chiavi API di Stripe (Test o Live) e i 3 <code>Price ID</code> dei piani, i nuovi iscritti vengono portati su <strong>Stripe Checkout</strong> e sincronizzati automaticamente via Webhook.
+            </p>
+
+            <form method="post" action="">
+                <?php wp_nonce_field('ampelos_stripe_action', 'ampelos_stripe_nonce'); ?>
+                <table class="form-table" role="presentation">
+                    <tr>
+                        <th scope="row">Attiva Pagamenti Stripe</th>
+                        <td>
+                            <label>
+                                <input type="checkbox" name="ampelos_stripe_enabled" value="1" <?php checked($stripe_enabled, true); ?>>
+                                Abilita Stripe Checkout per tutti i piani (Mensile, Annuale, Sostenitore)
+                            </label>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="ampelos_stripe_secret_key">Secret Key (<code>sk_test_</code> / <code>sk_live_</code>)</label></th>
+                        <td>
+                            <input type="password" name="ampelos_stripe_secret_key" id="ampelos_stripe_secret_key" value="" class="regular-text" style="width: 100%; max-width: 460px;" autocomplete="off" placeholder="<?php echo $has_secret ? '•••••••• configurata (lascia vuoto per mantenere)' : 'sk_test_... oppure sk_live_...'; ?>">
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="ampelos_stripe_webhook_secret">Webhook Secret (<code>whsec_</code>)</label></th>
+                        <td>
+                            <input type="password" name="ampelos_stripe_webhook_secret" id="ampelos_stripe_webhook_secret" value="" class="regular-text" style="width: 100%; max-width: 460px;" autocomplete="off" placeholder="<?php echo $has_whsec ? '•••••••• configurato (lascia vuoto per mantenere)' : 'whsec_...'; ?>">
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="ampelos_stripe_price_mensile">Price ID – Mensile (€9/mese)</label></th>
+                        <td><input type="text" name="ampelos_stripe_price_mensile" id="ampelos_stripe_price_mensile" value="<?php echo esc_attr($price_m); ?>" class="regular-text" placeholder="price_..."></td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="ampelos_stripe_price_annuale">Price ID – Annuale (€89/anno)</label></th>
+                        <td><input type="text" name="ampelos_stripe_price_annuale" id="ampelos_stripe_price_annuale" value="<?php echo esc_attr($price_a); ?>" class="regular-text" placeholder="price_..."></td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="ampelos_stripe_price_sostenitore">Price ID – Sostenitore (€160/anno)</label></th>
+                        <td><input type="text" name="ampelos_stripe_price_sostenitore" id="ampelos_stripe_price_sostenitore" value="<?php echo esc_attr($price_s); ?>" class="regular-text" placeholder="price_..."></td>
+                    </tr>
+                    <tr>
+                        <th scope="row">URL Webhook da inserire su Stripe</th>
+                        <td>
+                            <code style="display: inline-block; padding: 6px 10px; background: #f6f7f7; border: 1px solid #dcdcde; border-radius: 4px; user-select: all;"><?php echo esc_html($webhook_url); ?></code>
+                            <p class="description">Eventi da attivare su Stripe → Sviluppatori → Webhook: <code>checkout.session.completed</code>, <code>customer.subscription.updated</code>, <code>customer.subscription.deleted</code>, <code>invoice.payment_failed</code>.</p>
+                        </td>
+                    </tr>
+                </table>
+                <div style="margin-top: 16px; display: flex; gap: 12px; flex-wrap: wrap;">
+                    <button type="submit" name="ampelos_save_stripe" class="button button-primary button-large" style="background: #1a3325; border-color: #1a3325;">
+                        Salva Configurazione Stripe
+                    </button>
+                    <?php if ($has_secret) : ?>
+                        <button type="submit" name="ampelos_test_stripe" class="button button-secondary button-large">
+                            🔌 Testa Connessione Stripe
+                        </button>
+                    <?php endif; ?>
+                </div>
+            </form>
         </div>
     </div>
     <?php

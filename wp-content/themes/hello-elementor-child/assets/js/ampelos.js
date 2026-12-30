@@ -191,6 +191,38 @@ const AmpelosUI = (() => {
           });
       });
     }
+
+    // 5. Apertura Portale Clienti Stripe (Fatture, Carta, Disdetta)
+    const portalBtn = document.getElementById('ampelos-btn-stripe-portal');
+    if (portalBtn) {
+      portalBtn.addEventListener('click', () => {
+        const fb = document.getElementById('ampelos-renew-feedback');
+        const orig = portalBtn.textContent;
+        portalBtn.disabled = true;
+        portalBtn.textContent = 'Apertura Portale Stripe...';
+
+        const fd = new FormData();
+        fd.append('action', 'ampelos_stripe_portal');
+        fd.append('security', settings.nonce);
+
+        fetch(settings.ajaxUrl, { method: 'POST', body: fd })
+          .then(r => r.json())
+          .then(data => {
+            if (data.success && data.data && data.data.url) {
+              window.location.href = data.data.url;
+            } else {
+              portalBtn.disabled = false;
+              portalBtn.textContent = orig;
+              showBox(fb, false, (data.data && data.data.message) || 'Impossibile aprire il portale Stripe.');
+            }
+          })
+          .catch(() => {
+            portalBtn.disabled = false;
+            portalBtn.textContent = orig;
+            showBox(fb, false, 'Errore di connessione con Stripe.');
+          });
+      });
+    }
   }
 
   // Trigger nativi per pulsanti Elementor Free (#ampelos-login, #ampelos-register, #ampelos-search, #ampelos-plan-*)
@@ -351,6 +383,26 @@ const AmpelosUI = (() => {
   }
 
   function openRegisterPlan(planName) {
+    // Se l'utente è già loggato e Stripe è attivo, avvia subito Stripe Checkout
+    if (settings.isLoggedIn && settings.stripeEnabled) {
+      const fd = new FormData();
+      fd.append('action', 'ampelos_stripe_checkout');
+      fd.append('security', settings.nonce);
+      fd.append('plan', planName || 'annuale');
+
+      fetch(settings.ajaxUrl, { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(data => {
+          if (data.success && data.data && data.data.url) {
+            window.location.href = data.data.url;
+          } else {
+            alert((data.data && data.data.message) || 'Impossibile avviare il pagamento Stripe.');
+          }
+        })
+        .catch(() => alert('Errore di connessione con il server pagamenti.'));
+      return;
+    }
+
     const planSelect = document.getElementById('ampelos-register-plan');
     if (planSelect) {
       planSelect.value = planName;

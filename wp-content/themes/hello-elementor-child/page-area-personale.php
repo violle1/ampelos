@@ -33,6 +33,12 @@ $nl_volume        = ($nl_volume_raw === '' || $nl_volume_raw === '1');
 
 $auto_renew_active = (get_user_meta($user_id, 'ampelos_auto_renew', true) !== 'paused');
 $receipt_url       = wp_nonce_url(add_query_arg('ampelos_receipt', '1', home_url('/')), 'ampelos_receipt_nonce');
+$stripe_cust_id    = get_user_meta($user_id, 'ampelos_stripe_customer_id', true);
+$stripe_portal_ok  = (function_exists('ampelos_is_stripe_ready') && ampelos_is_stripe_ready() && !empty($stripe_cust_id));
+$sub_end_ts        = intval(get_user_meta($user_id, 'ampelos_subscription_end', true));
+$renewal_date_full = $sub_end_ts > 0 ? date_i18n('j F Y', $sub_end_ts) : date_i18n('j F Y', strtotime('+1 year'));
+$renewal_date_short= $sub_end_ts > 0 ? date_i18n('d/m/Y', $sub_end_ts) : date_i18n('d/m/Y', strtotime('+1 year'));
+$checkout_ok       = (isset($_GET['ampelos_checkout']) && $_GET['ampelos_checkout'] === 'success');
 ?>
 
 <main id="primary" class="site-main ampelos-dashboard">
@@ -66,6 +72,12 @@ $receipt_url       = wp_nonce_url(add_query_arg('ampelos_receipt', '1', home_url
             </div>
 
         <?php else : ?>
+
+            <?php if ($checkout_ok) : ?>
+                <div style="background: #eaf3ed; border: 1px solid #b5d6be; color: #174826; padding: 16px 20px; border-radius: var(--radius-md); margin-bottom: 24px; font-size: 14.5px;">
+                    <strong>✓ Pagamento completato con successo!</strong> Benvenuto tra gli abbonati di Ampelos: hai ora accesso completo a tutti i saggi, alle rubriche e alla tua libreria personale.
+                </div>
+            <?php endif; ?>
 
             <!-- Dashboard Intestazione -->
             <div class="ampelos-dashboard-header">
@@ -232,7 +244,7 @@ $receipt_url       = wp_nonce_url(add_query_arg('ampelos_receipt', '1', home_url
                                     </span>
                                 </div>
                                 <div style="font-size: 14px; color: var(--ampelos-text-muted); line-height: 1.6;">
-                                    Prossimo rinnovo previsto: <strong style="color: var(--ampelos-text);"><?php echo date('j F Y', strtotime('+1 year')); ?></strong> • Metodo: Carta di Credito (•••• 4022)
+                                    Prossimo rinnovo previsto: <strong style="color: var(--ampelos-text);"><?php echo esc_html($renewal_date_full); ?></strong> • Metodo: <?php echo $stripe_portal_ok ? 'Carta gestita su Stripe' : 'Carta di Credito (•••• 4022)'; ?>
                                 </div>
                             </div>
 
@@ -265,12 +277,19 @@ $receipt_url       = wp_nonce_url(add_query_arg('ampelos_receipt', '1', home_url
 
                             <!-- Azioni Gestione Abbonamento -->
                             <div style="display: flex; gap: 14px; flex-wrap: wrap; border-top: 1px solid var(--ampelos-border-light); padding-top: 20px;">
+                                <?php if ($stripe_portal_ok) : ?>
+                                    <button type="button" id="ampelos-btn-stripe-portal" class="ampelos-btn ampelos-btn-primary">
+                                        Gestisci Carta, Fatture e Piano (Stripe)
+                                    </button>
+                                <?php endif; ?>
                                 <a href="<?php echo esc_url($receipt_url); ?>" target="_blank" class="ampelos-btn ampelos-btn-outline">
                                     Scarica ultima ricevuta PDF
                                 </a>
-                                <button type="button" id="ampelos-btn-toggle-renew" data-active="<?php echo $auto_renew_active ? '1' : '0'; ?>" class="ampelos-btn ampelos-btn-outline" style="<?php echo $auto_renew_active ? 'color: #9d3a3a; border-color: #d8aaaa;' : ''; ?>">
-                                    <?php echo $auto_renew_active ? 'Disattiva rinnovo automatico' : 'Riattiva rinnovo automatico'; ?>
-                                </button>
+                                <?php if (!$stripe_portal_ok) : ?>
+                                    <button type="button" id="ampelos-btn-toggle-renew" data-active="<?php echo $auto_renew_active ? '1' : '0'; ?>" class="ampelos-btn ampelos-btn-outline" style="<?php echo $auto_renew_active ? 'color: #9d3a3a; border-color: #d8aaaa;' : ''; ?>">
+                                        <?php echo $auto_renew_active ? 'Disattiva rinnovo automatico' : 'Riattiva rinnovo automatico'; ?>
+                                    </button>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </div>
@@ -330,7 +349,7 @@ $receipt_url       = wp_nonce_url(add_query_arg('ampelos_receipt', '1', home_url
                             Piano <strong><?php echo esc_html(ucfirst($sub_plan)); ?></strong> • ID #AMP-<?php echo str_pad($user_id, 5, '0', STR_PAD_LEFT); ?>
                         </div>
                         <div style="border-top: 1px solid rgba(255,255,255,0.12); padding-top: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #9ab4a4;">
-                            <span>Scadenza: <?php echo date('d/m/Y', strtotime('+1 year')); ?></span>
+                            <span>Scadenza: <?php echo esc_html($renewal_date_short); ?></span>
                             <span style="font-style: italic; font-family: var(--font-serif);">Rivista Trimestrale</span>
                         </div>
                     </div>

@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly
 }
 
-define('AMPELOS_VERSION', '1.2.1');
+define('AMPELOS_VERSION', '1.2.2');
 define('AMPELOS_THEME_DIR', get_stylesheet_directory());
 define('AMPELOS_THEME_URI', get_stylesheet_directory_uri());
 
@@ -1731,6 +1731,342 @@ function ampelos_ensure_elementor_ready_pages() {
 }
 
 /**
+ * 9.4 IMPORTATORE 1-CLIC TEMPLATE ELEMENTOR FREE & CONFIGURAZIONE KIT GLOBALE
+ * Permette di importare i 9 template JSON inclusi nel tema, applicarli alle pagine
+ * e configurare automaticamente Colori/Font Globali e permessi sicuri per i collaboratori.
+ */
+function ampelos_get_elementor_template_map() {
+    return array(
+        '01-landing-pubblica' => array(
+            'file'     => '01-landing-pubblica.json',
+            'slug'     => 'landing-pubblica',
+            'title'    => 'Landing Pubblica (Non Abbonati)',
+            'template' => 'templates/landing-page.php',
+        ),
+        '02-home-abbonati' => array(
+            'file'     => '02-home-abbonati.json',
+            'slug'     => 'home',
+            'title'    => 'Home',
+            'template' => 'front-page.php',
+        ),
+        '03-chi-siamo' => array(
+            'file'     => '03-chi-siamo.json',
+            'slug'     => 'chi-siamo',
+            'title'    => 'Chi siamo',
+            'template' => 'page-chi-siamo.php',
+        ),
+        '04-volume-2027' => array(
+            'file'     => '04-volume-2027.json',
+            'slug'     => 'volume',
+            'title'    => 'Volume',
+            'template' => 'page-volume.php',
+        ),
+        '05-autori' => array(
+            'file'     => '05-autori.json',
+            'slug'     => 'autori',
+            'title'    => 'Autori',
+            'template' => 'page-autori.php',
+        ),
+        '06-abbonati' => array(
+            'file'     => '06-abbonati.json',
+            'slug'     => 'abbonati',
+            'title'    => 'Abbonati',
+            'template' => 'page-abbonati.php',
+        ),
+        '07-contatti' => array(
+            'file'     => '07-contatti.json',
+            'slug'     => 'contatti',
+            'title'    => 'Contatti',
+            'template' => 'page-contatti.php',
+        ),
+        '08-percorsi' => array(
+            'file'     => '08-percorsi.json',
+            'slug'     => 'percorsi',
+            'title'    => 'Percorsi',
+            'template' => 'page-percorsi.php',
+        ),
+        '09-atlante' => array(
+            'file'     => '09-atlante.json',
+            'slug'     => 'atlante',
+            'title'    => 'Atlante',
+            'template' => 'page-atlante.php',
+        ),
+    );
+}
+
+function ampelos_clear_elementor_cache() {
+    if (class_exists('\Elementor\Plugin')) {
+        $plugin = \Elementor\Plugin::$instance;
+        if (isset($plugin->files_manager) && method_exists($plugin->files_manager, 'clear_cache')) {
+            $plugin->files_manager->clear_cache();
+        }
+    }
+}
+
+function ampelos_configure_elementor_global_kit() {
+    // Abilita Elementor solo su Pagine (gli Articoli restano su Gutenberg pulito con paywall automatico)
+    update_option('elementor_cpt_support', array('page'));
+
+    $kit_id = intval(get_option('elementor_active_kit'));
+    if (!$kit_id && class_exists('\Elementor\Plugin')) {
+        $plugin = \Elementor\Plugin::$instance;
+        if (isset($plugin->kits_manager) && method_exists($plugin->kits_manager, 'get_active_id')) {
+            $kit_id = intval($plugin->kits_manager->get_active_id());
+        }
+    }
+
+    if (!$kit_id) {
+        return false;
+    }
+
+    $settings = get_post_meta($kit_id, '_elementor_page_settings', true);
+    if (!is_array($settings)) {
+        $settings = array();
+    }
+
+    $settings['system_colors'] = array(
+        array('_id' => 'primary',   'title' => 'Verde Bosco Ampelos', 'color' => '#1a3325'),
+        array('_id' => 'secondary', 'title' => 'Salvia',              'color' => '#587563'),
+        array('_id' => 'text',      'title' => 'Inchiostro',          'color' => '#1d211e'),
+        array('_id' => 'accent',    'title' => 'Terracotta',          'color' => '#c46247'),
+    );
+
+    $settings['custom_colors'] = array(
+        array('_id' => 'ampelos_bg',     'title' => 'Pergamena',     'color' => '#faf7f2'),
+        array('_id' => 'ampelos_paper',  'title' => 'Carta',         'color' => '#f4eee3'),
+        array('_id' => 'ampelos_dark',   'title' => 'Verde Scuro',   'color' => '#15271d'),
+        array('_id' => 'ampelos_muted',  'title' => 'Testo Tenue',   'color' => '#5f6b64'),
+    );
+
+    $settings['system_typography'] = array(
+        array(
+            '_id'                    => 'primary',
+            'title'                  => 'Titoli Editoriali',
+            'typography_typography'  => 'custom',
+            'typography_font_family' => 'Cormorant Garamond',
+            'typography_font_weight' => '700',
+        ),
+        array(
+            '_id'                    => 'secondary',
+            'title'                  => 'Sottotitoli Serif',
+            'typography_typography'  => 'custom',
+            'typography_font_family' => 'Cormorant Garamond',
+            'typography_font_weight' => '600',
+        ),
+        array(
+            '_id'                    => 'text',
+            'title'                  => 'Testo Corpo',
+            'typography_typography'  => 'custom',
+            'typography_font_family' => 'Plus Jakarta Sans',
+            'typography_font_weight' => '400',
+        ),
+        array(
+            '_id'                    => 'accent',
+            'title'                  => 'Pulsanti & Etichette',
+            'typography_typography'  => 'custom',
+            'typography_font_family' => 'Plus Jakarta Sans',
+            'typography_font_weight' => '600',
+        ),
+    );
+
+    $settings['container_width'] = array(
+        'unit'  => 'px',
+        'size'  => 1200,
+        'sizes' => array(),
+    );
+
+    update_post_meta($kit_id, '_elementor_page_settings', $settings);
+    delete_post_meta($kit_id, '_elementor_css');
+    ampelos_clear_elementor_cache();
+
+    return true;
+}
+
+function ampelos_import_elementor_templates($apply_to_pages = false) {
+    $map        = ampelos_get_elementor_template_map();
+    $dir        = AMPELOS_THEME_DIR . '/elementor-templates/';
+    $el_version = defined('ELEMENTOR_VERSION') ? ELEMENTOR_VERSION : '3.25.0';
+    $imported   = 0;
+    $applied    = 0;
+
+    foreach ($map as $key => $info) {
+        $file_path = $dir . $info['file'];
+        if (!file_exists($file_path)) {
+            continue;
+        }
+        $raw     = file_get_contents($file_path);
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded) || empty($decoded['content'])) {
+            continue;
+        }
+
+        $tpl_title    = !empty($decoded['title']) ? $decoded['title'] : ('Ampelos – ' . $info['title']);
+        $encoded_data = wp_json_encode($decoded['content']);
+
+        // 1. Upsert nella Libreria Template di Elementor (evita duplicati)
+        $existing_tpl = get_posts(array(
+            'post_type'   => 'elementor_library',
+            'post_status' => array('publish', 'draft', 'private'),
+            'meta_key'    => '_ampelos_template_key',
+            'meta_value'  => $key,
+            'numberposts' => 1,
+            'fields'      => 'ids',
+        ));
+
+        if (!empty($existing_tpl)) {
+            $tpl_id = intval($existing_tpl[0]);
+            wp_update_post(array(
+                'ID'          => $tpl_id,
+                'post_title'  => $tpl_title,
+                'post_status' => 'publish',
+            ));
+        } else {
+            $tpl_id = wp_insert_post(array(
+                'post_title'  => $tpl_title,
+                'post_type'   => 'elementor_library',
+                'post_status' => 'publish',
+            ));
+        }
+
+        if ($tpl_id && !is_wp_error($tpl_id)) {
+            wp_set_object_terms($tpl_id, 'page', 'elementor_library_type');
+            update_post_meta($tpl_id, '_elementor_edit_mode', 'builder');
+            update_post_meta($tpl_id, '_elementor_template_type', 'page');
+            update_post_meta($tpl_id, '_elementor_version', $el_version);
+            update_post_meta($tpl_id, '_elementor_data', wp_slash($encoded_data));
+            update_post_meta($tpl_id, '_elementor_page_settings', array());
+            update_post_meta($tpl_id, '_ampelos_template_key', $key);
+            delete_post_meta($tpl_id, '_elementor_css');
+            $imported++;
+        }
+
+        // 2. Opzionale: applica direttamente il template alla pagina WordPress corrispondente
+        if ($apply_to_pages) {
+            $page_id = 0;
+            if ($info['slug'] === 'home') {
+                $front_id = intval(get_option('page_on_front'));
+                if ($front_id > 0) {
+                    $page_id = $front_id;
+                }
+            }
+            if (!$page_id) {
+                $page_obj = get_page_by_path($info['slug']);
+                if ($page_obj) {
+                    $page_id = intval($page_obj->ID);
+                }
+            }
+            if (!$page_id) {
+                $created_id = wp_insert_post(array(
+                    'post_title'     => $info['title'],
+                    'post_name'      => $info['slug'],
+                    'post_content'   => '',
+                    'post_status'    => 'publish',
+                    'post_type'      => 'page',
+                    'comment_status' => 'closed',
+                ));
+                if ($created_id && !is_wp_error($created_id)) {
+                    $page_id = intval($created_id);
+                    if (!empty($info['template'])) {
+                        update_post_meta($page_id, '_wp_page_template', $info['template']);
+                    }
+                }
+            }
+
+            if ($page_id) {
+                update_post_meta($page_id, '_elementor_edit_mode', 'builder');
+                update_post_meta($page_id, '_elementor_template_type', 'wp-page');
+                update_post_meta($page_id, '_elementor_version', $el_version);
+                update_post_meta($page_id, '_elementor_data', wp_slash($encoded_data));
+                delete_post_meta($page_id, '_elementor_css');
+                $applied++;
+            }
+        }
+    }
+
+    ampelos_clear_elementor_cache();
+    update_option('ampelos_elementor_imported_at', current_time('mysql'));
+
+    return array(
+        'imported' => $imported,
+        'applied'  => $applied,
+    );
+}
+
+function ampelos_revert_elementor_pages_to_php() {
+    $map      = ampelos_get_elementor_template_map();
+    $reverted = 0;
+
+    foreach ($map as $info) {
+        $page_id = 0;
+        if ($info['slug'] === 'home') {
+            $page_id = intval(get_option('page_on_front'));
+        }
+        if (!$page_id) {
+            $page_obj = get_page_by_path($info['slug']);
+            if ($page_obj) {
+                $page_id = intval($page_obj->ID);
+            }
+        }
+        if ($page_id && get_post_meta($page_id, '_elementor_edit_mode', true) === 'builder') {
+            delete_post_meta($page_id, '_elementor_edit_mode');
+            delete_post_meta($page_id, '_elementor_css');
+            $reverted++;
+        }
+    }
+
+    ampelos_clear_elementor_cache();
+    return $reverted;
+}
+
+add_action('admin_init', 'ampelos_handle_elementor_admin_actions');
+function ampelos_handle_elementor_admin_actions() {
+    if (!current_user_can('manage_options') || empty($_GET['ampelos_action'])) {
+        return;
+    }
+
+    $action = sanitize_key($_GET['ampelos_action']);
+    $redirect_base = admin_url('admin.php?page=ampelos-stato-sito');
+
+    if ($action === 'setup_elementor_all' && check_admin_referer('ampelos_el_setup_nonce')) {
+        $kit_ok = ampelos_configure_elementor_global_kit();
+        $res    = ampelos_import_elementor_templates(true);
+        wp_safe_redirect(add_query_arg(array(
+            'ampelos_el_notice' => 'all',
+            'el_imp'            => $res['imported'],
+            'el_app'            => $res['applied'],
+            'el_kit'            => $kit_ok ? '1' : '0',
+        ), $redirect_base));
+        exit;
+    }
+
+    if ($action === 'import_elementor_only' && check_admin_referer('ampelos_el_setup_nonce')) {
+        $res = ampelos_import_elementor_templates(false);
+        wp_safe_redirect(add_query_arg(array(
+            'ampelos_el_notice' => 'library',
+            'el_imp'            => $res['imported'],
+        ), $redirect_base));
+        exit;
+    }
+
+    if ($action === 'setup_elementor_kit' && check_admin_referer('ampelos_el_setup_nonce')) {
+        $kit_ok = ampelos_configure_elementor_global_kit();
+        wp_safe_redirect(add_query_arg(array(
+            'ampelos_el_notice' => $kit_ok ? 'kit' : 'kit_missing',
+        ), $redirect_base));
+        exit;
+    }
+
+    if ($action === 'revert_elementor_pages' && check_admin_referer('ampelos_el_setup_nonce')) {
+        $rev = ampelos_revert_elementor_pages_to_php();
+        wp_safe_redirect(add_query_arg(array(
+            'ampelos_el_notice' => 'reverted',
+            'el_rev'            => $rev,
+        ), $redirect_base));
+        exit;
+    }
+}
+
+/**
  * 10. SETUP AUTOMATICO E POPOLAMENTO CONTENUTI DEMO (INTEGRALE)
  * Popola tassonomie, articoli demo, profili autori e pagine di servizio
  */
@@ -2111,6 +2447,27 @@ function ampelos_render_coming_soon_admin_page() {
         echo '<div class="notice notice-success is-dismissible" style="border-left-color: #1a3325;"><p><strong>' . esc_html__('✓ Contenuti Demo sincronizzati con successo: 4 articoli completi con quote callout, 4 rubriche, 3 profili autori (Andrea Fattizzo, Elena Moretti, Carlo Ferrini) e tutte le pagine istituzionali e legali sono ora popolate!', 'hello-elementor-child-ampelos') . '</strong></p></div>';
     }
 
+    // Feedback azioni Elementor Free 1-clic
+    if (isset($_GET['ampelos_el_notice'])) {
+        $n = sanitize_key($_GET['ampelos_el_notice']);
+        if ($n === 'all') {
+            $imp = isset($_GET['el_imp']) ? intval($_GET['el_imp']) : 0;
+            $app = isset($_GET['el_app']) ? intval($_GET['el_app']) : 0;
+            $kit = !empty($_GET['el_kit']) ? 'Palette Colori e Font Globali Ampelos configurati sul Kit di Elementor (Elementor attivo solo su Pagine).' : 'Attiva il plugin Elementor per completare anche il Kit Globale.';
+            echo '<div class="notice notice-success is-dismissible" style="border-left-color: #1a3325;"><p><strong>✓ Elementor Free configurato!</strong> Importati ' . $imp . ' template in libreria, applicati a ' . $app . ' pagine WordPress. ' . esc_html($kit) . '</p></div>';
+        } elseif ($n === 'library') {
+            $imp = isset($_GET['el_imp']) ? intval($_GET['el_imp']) : 0;
+            echo '<div class="notice notice-success is-dismissible" style="border-left-color: #1a3325;"><p><strong>✓ Importati ' . $imp . ' template Ampelos nella libreria di Elementor</strong> (<em>Template → Template salvati</em>).</p></div>';
+        } elseif ($n === 'kit') {
+            echo '<div class="notice notice-success is-dismissible" style="border-left-color: #1a3325;"><p><strong>✓ Palette Colori Globali, Font Globali (Cormorant Garamond / Plus Jakarta Sans) e restrizione Elementor solo su Pagine configurati!</strong></p></div>';
+        } elseif ($n === 'kit_missing') {
+            echo '<div class="notice notice-warning is-dismissible"><p><strong>Attenzione:</strong> il Kit attivo di Elementor non è stato trovato. Verifica che il plugin gratuito <strong>Elementor</strong> sia installato e attivo.</p></div>';
+        } elseif ($n === 'reverted') {
+            $rev = isset($_GET['el_rev']) ? intval($_GET['el_rev']) : 0;
+            echo '<div class="notice notice-info is-dismissible"><p><strong>↺ Ripristinate ' . $rev . ' pagine</strong> al layout PHP originale del tema (i template restano comunque salvati nella libreria di Elementor).</p></div>';
+        }
+    }
+
     // Salvataggio impostazioni
     if (isset($_POST['ampelos_save_cs']) && check_admin_referer('ampelos_cs_action', 'ampelos_cs_nonce')) {
         $status = isset($_POST['ampelos_coming_soon_active']) ? 1 : 0;
@@ -2224,10 +2581,51 @@ function ampelos_render_coming_soon_admin_page() {
         </div>
 
         <!-- SEZIONE GUIDA ELEMENTOR FREE & SHORTCODE -->
+        <?php
+        $elementor_active = defined('ELEMENTOR_VERSION');
+        $el_setup_all_url = wp_nonce_url(admin_url('admin.php?page=ampelos-stato-sito&ampelos_action=setup_elementor_all'), 'ampelos_el_setup_nonce');
+        $el_import_url    = wp_nonce_url(admin_url('admin.php?page=ampelos-stato-sito&ampelos_action=import_elementor_only'), 'ampelos_el_setup_nonce');
+        $el_kit_url       = wp_nonce_url(admin_url('admin.php?page=ampelos-stato-sito&ampelos_action=setup_elementor_kit'), 'ampelos_el_setup_nonce');
+        $el_revert_url    = wp_nonce_url(admin_url('admin.php?page=ampelos-stato-sito&ampelos_action=revert_elementor_pages'), 'ampelos_el_setup_nonce');
+        $el_last_import   = get_option('ampelos_elementor_imported_at', '');
+        ?>
         <div style="margin-top: 28px; background: #ffffff; padding: 28px 32px; border-radius: 8px; border: 1px solid #c3c4c7; box-shadow: 0 2px 6px rgba(0,0,0,0.04);">
             <h2 style="font-size: 19px; color: #1a3325; margin-top: 0; margin-bottom: 8px;">
-                🧩 Gestione con Elementor Free • Shortcode &amp; Link Rapidi
+                🧩 Gestione con Elementor Free • Setup 1-Clic, Template &amp; Shortcode
             </h2>
+
+            <?php if (!$elementor_active) : ?>
+                <div style="background: #fff8e5; border: 1px solid #f0c36d; border-radius: 6px; padding: 14px 16px; margin-bottom: 18px; font-size: 13.5px; color: #664d03;">
+                    ⚠️ <strong>Elementor non risulta ancora attivo.</strong> Vai su <a href="<?php echo esc_url(admin_url('plugin-install.php?s=elementor&tab=search&type=term')); ?>"><strong>Plugin → Aggiungi nuovo</strong></a>, installa/attiva <strong>Elementor Website Builder (gratuito)</strong> e poi clicca sul pulsante qui sotto.
+                </div>
+            <?php else : ?>
+                <div style="background: #edf5ef; border: 1px solid #9dc4a6; border-radius: 6px; padding: 16px 20px; margin-bottom: 20px;">
+                    <div style="font-size: 14px; color: #1a3325; margin-bottom: 10px;">
+                        <strong>🟢 Elementor v<?php echo esc_html(ELEMENTOR_VERSION); ?> attivo!</strong>
+                        <?php if (!empty($el_last_import)) : ?>
+                            <span style="font-size: 12px; color: #587563; margin-left: 8px;">(Ultimo setup: <?php echo esc_html($el_last_import); ?>)</span>
+                        <?php endif; ?>
+                    </div>
+                    <p style="font-size: 13px; color: #3c434a; margin: 0 0 14px; line-height: 1.55;">
+                        Con un solo clic configuri <strong>Colori &amp; Font Globali Ampelos</strong> (Cormorant Garamond, Plus Jakarta Sans, Verde Bosco, Terracotta), blocchi Elementor alle sole <strong>Pagine</strong> (proteggendo gli Articoli su Gutenberg), importi tutti i <strong>9 template</strong> in libreria e li attivi sulle rispettive pagine del sito.
+                    </p>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                        <a href="<?php echo esc_url($el_setup_all_url); ?>" class="button button-primary button-large" style="background: #1a3325; border-color: #1a3325; font-weight: 600;" onclick="return confirm('Vuoi configurare Colori/Font Globali, importare i 9 template in Elementor e applicarli alle pagine (Home, Landing Pubblica, Chi siamo, Volume, Autori, Abbonati, Contatti, Percorsi, Atlante)?');">
+                            ⚡ Configura Tutto per Elementor Free (1 Clic)
+                        </a>
+                        <a href="<?php echo esc_url($el_import_url); ?>" class="button button-secondary">
+                            📥 Solo importa i 9 Template in Libreria
+                        </a>
+                        <a href="<?php echo esc_url($el_kit_url); ?>" class="button button-secondary">
+                            🎨 Solo Palette &amp; Font Globali
+                        </a>
+                        <a href="<?php echo esc_url($el_revert_url); ?>" class="button button-link-delete" style="margin-left: auto;" onclick="return confirm('Vuoi tornare al layout PHP originale sulle 9 pagine (i template restano comunque salvati nella libreria di Elementor)?');">
+                            ↺ Ripristina fallback PHP
+                        </a>
+                    </div>
+                </div>
+            <?php endif; ?>
+
             <p style="color: #646970; font-size: 13.5px; line-height: 1.6; margin-bottom: 16px;">
                 Tutte le pagine del tema supportano <strong>Elementor Free</strong> con passaggio automatico: finché una pagina non viene salvata con Elementor, resta visibile il design originale del tema. Usa questi shortcode nel widget <em>Shortcode</em> di Elementor per inserire i blocchi dinamici:
             </p>
